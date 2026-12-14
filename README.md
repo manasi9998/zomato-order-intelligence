@@ -14,8 +14,9 @@ Environment used: Python 3.13, packages pinned in `requirements.txt`. All script
 | A | `PYTHONPATH=. python scripts/partA_clean_and_audit.py` | cleaned rows 11,960; train 9,568 / test 2,392; all assertions pass; writes `reports/partA_data_audit.md` |
 | B1 | `PYTHONPATH=. python scripts/partB_eta.py` (about 7 min) | Lasso chosen by CV; test RMSE 5.57 vs baseline 14.75 (62% lower); writes ETA report, experiment log and `models/eta_pipeline.joblib` |
 | B2 | `PYTHONPATH=. python scripts/partB_cancel.py` | XGBoost chosen by CV PR-AUC (near-tie reported); cost-optimal threshold 0.63; writes cancellation report, `models/cancel_pipeline.joblib`, `models/cancel_threshold.json` |
+| B3 | `PYTHONPATH=. python scripts/partB_neural.py` | MLP (4,609 params) early-stops at epoch 19; test cost INR 5,750 vs XGBoost 5,230 per 1,000 orders, so XGBoost is recommended; writes `models/cancel_mlp.pt` |
 
-(Rows for Parts B Stage 3 to E are added as they are built.)
+(Rows for Parts C to E are added as they are built.)
 
 ## Data dictionary - `orders.csv` (raw, deliberately dirty)
 
