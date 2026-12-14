@@ -7,3 +7,5 @@ xgboost==3.4.1
 joblib==1.6.0
 imbalanced-learn==0.14.2
 shap==0.54.1
+# CPU build of torch (Windows): pip install torch --index-url https://download.pytorch.org/whl/cpu ; on Linux/Docker add --extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
