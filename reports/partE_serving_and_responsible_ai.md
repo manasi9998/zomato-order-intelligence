@@ -16,7 +16,7 @@
 - `requirements.txt` pins every package that the code imports.
 - `.gitignore` excludes `__pycache__/`, virtual environments, `chroma_store/` and `logs/` (the prediction logs).
 - `.dockerignore` keeps the image small (no `.git`, virtual environments, logs, reports, docs).
-- `Dockerfile`: slim Python base (`python:3.13-slim`, the version the project was built on), `WORKDIR /app`, `requirements.txt` copied and installed **before** the code so the dependency layer is cached, the CPU build of torch via `--extra-index-url https://download.pytorch.org/whl/cpu`, then the code, and `uvicorn app.main:app --host 0.0.0.0 --port 8000`. No extra OS packages are needed (current XGBoost wheels bundle the OpenMP runtime).
+- `Dockerfile`: slim Python base (`python:3.13-slim`, the version the project was built on), `WORKDIR /app`, `requirements.txt` copied and installed **before** the code so the dependency layer is cached, the CPU build of torch via the CPU `--extra-index-url` option shown in the Dockerfile, then the code, and `uvicorn app.main:app --host 0.0.0.0 --port 8000`. No extra OS packages are needed (current XGBoost wheels bundle the OpenMP runtime).
 
 Docker evidence: see `docs/verification_log.md` section 4. Docker is not installed on this machine, so the image build could not be executed and the Dockerfile is graded by reading it. Inside a container `/support/ask` has no Chroma store (gitignored, rebuilt by `scripts/partD_build_index.py`) and would return the refusal string with `refused: true`, which is acceptable.
 <!-- END packaging -->
