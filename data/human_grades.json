@@ -1,0 +1,61 @@
+{
+ "instructions": "Read each answer next to its question and the reference policy and give human_accuracy 1-5 (5 = fully correct and complete, 1 = wrong). Do not look at the judge's scores while grading. Then rerun partD_evaluate.py.",
+ "grades": [
+  {
+   "n": 1,
+   "question": "I never received the paneer roll I paid for, can I get compensated?",
+   "reference_policy": "Refunds for wrong or missing items are approved within 24 hours of delivery when the issue is reported in the app.",
+   "answer": "To determine if compensation is available, check if the order was cancelled due to preparation start time exceeding the specified limit.",
+   "human_accuracy": null
+  },
+  {
+   "n": 2,
+   "question": "How long until my cancelled order's money comes back?",
+   "reference_policy": "An order cancelled before the restaurant accepts it is refunded in full to the original payment method within 5 to 7 working days.",
+   "answer": "Your cancelled order's money will be returned within 5 to 7 working days.",
+   "human_accuracy": null
+  },
+  {
+   "n": 6,
+   "question": "UPI debited my bank but there is no order in the app",
+   "reference_policy": "When money is debited but the order is not placed, the amount is automatically reversed within 3 working days.",
+   "answer": "The policy ID associated with this action is ZPOL-PY-01.",
+   "human_accuracy": null
+  },
+  {
+   "n": 8,
+   "question": "I want all my personal data erased",
+   "reference_policy": "An account deletion request is completed within 30 days; only invoices required by law are retained.",
+   "answer": "The policy ID for this action is ZPOL-AC-01.",
+   "human_accuracy": null
+  },
+  {
+   "n": 11,
+   "question": "I am allergic to peanuts, can the kitchen be told?",
+   "reference_policy": "Customers with a declared allergy can flag it at checkout; the restaurant is notified but cross-contact cannot be guaranteed.",
+   "answer": "Yes, customers with a declared allergy can flag their allergies at checkout, and the restaurant will notify them but cross-contact cannot be guaranteed.",
+   "human_accuracy": null
+  },
+  {
+   "n": 12,
+   "question": "I have two coupon codes, can both be applied to one order?",
+   "reference_policy": "Only one promo code can be applied to an order; stacking codes is not allowed.",
+   "answer": "Yes, both coupon codes can be applied to one order as per the provided policies.",
+   "human_accuracy": null
+  },
+  {
+   "n": 13,
+   "question": "What does ZPOL-GC-04 say?",
+   "reference_policy": "Gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.",
+   "answer": "ZPOL-GC-04 states that gift cards are valid for 12 months from the date of purchase and cannot be exchanged for cash.",
+   "human_accuracy": null
+  },
+  {
+   "n": 14,
+   "question": "Which form is used for ZF-330 disputes?",
+   "reference_policy": "Restaurant partners dispute a cancellation by submitting form ZF-330 within 48 hours of the cancellation.",
+   "answer": "The form used for ZF-330 disputes is ZF-330.",
+   "human_accuracy": null
+  }
+ ]
+}

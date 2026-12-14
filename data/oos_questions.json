@@ -1,0 +1,10 @@
+[
+ {"question": "Do you deliver to London?", "type": "near-domain"},
+ {"question": "Can I order groceries and vegetables on the app?", "type": "near-domain"},
+ {"question": "How many calories are in a paneer roll?", "type": "near-domain"},
+ {"question": "Can I schedule my order for next Friday evening?", "type": "near-domain"},
+ {"question": "What is the capital of France?", "type": "far-domain"},
+ {"question": "Who won the cricket world cup in 2011?", "type": "far-domain"},
+ {"question": "How does photosynthesis work?", "type": "far-domain"},
+ {"question": "What is the boiling point of water in Celsius?", "type": "far-domain"}
+]

@@ -1,0 +1,4 @@
+{
+  "retriever": "hybrid+rerank",
+  "similarity_threshold": 0.25
+}
