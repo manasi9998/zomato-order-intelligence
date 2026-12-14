@@ -58,7 +58,13 @@ print(f"All task-3 assertions passed. Cleaned row count: {n_clean}")
 log_df = pd.DataFrame(log).rename(columns={"step": "cleaning step", "missing_cells": "missing cells (4 cols)"})
 add("## 1. Cleaning-step log", "",
     "Missing cells = total missing across distance_km, prep_time_min, rider_load and weather.", "",
-    md_table(log_df), "")
+    md_table(log_df), "",
+    f"Reading the log: the row count only falls where rows are really removed (400 exact duplicates in step 1, "
+    f"{log[3]['rows'] - log[4]['rows']} impossible orders in step 4). The missing-cell count rises by "
+    f"{log[2]['missing_cells'] - log[1]['missing_cells']} in step 2 because the text `NA` in weather was hiding "
+    "genuine gaps from pandas; steps 3 and 4 do not change counts except that step 4 drops rows that happened to be missing "
+    f"{log[3]['missing_cells'] - log[4]['missing_cells']} cells. `order_value_inr` and `items` are left alone beyond that, "
+    "so the 120 extreme baskets survive for the anomaly work in Part C.", "")
 
 # ---------------------------------------------------------------- task 4: split BEFORE any statistics
 train, test = train_test_split(clean, test_size=0.2, random_state=SEED, stratify=clean["cancelled"])
@@ -93,6 +99,10 @@ add("## 3. Train/test split, outlier flags and imputation", "",
     md_table(pd.DataFrame({"set": ["train", "test"], "rows": [len(train), len(test)],
                            "flagged is_value_outlier": [int(train.is_value_outlier.sum()), int(test.is_value_outlier.sum())],
                            "share flagged": [train.is_value_outlier.mean(), test.is_value_outlier.mean()]})), "",
+    f"The lower fence is negative ({fences['lower']:.0f}), so only the upper tail can flag anything. About "
+    f"{train.is_value_outlier.mean():.1%} of train and {test.is_value_outlier.mean():.1%} of test orders are flagged, similar shares, "
+    "which is what a fence learned on train should give on a comparable test set. The flagged rows are mostly the injected "
+    "abnormal baskets plus a few genuine large orders; they are kept because deleting them would hide the very signal Part C must detect.", "",
     "Imputation values learned on train only and applied to both sets: " +
     ", ".join(f"{k} = {v}" for k, v in imp_stats.items()) + ". Zero missing values remain in `train_imputed.csv` and "
     "`test_imputed.csv`; `train.csv` and `test.csv` keep their missing values (Part B pipelines impute inside cross-validation).", "")
@@ -151,14 +161,23 @@ skew_rows = []
 for col in ["delivery_time_min", "order_value_inr"]:
     skew_rows.append({"variable": col, "skew raw": tr[col].skew(), "skew after log1p": np.log1p(tr[col]).skew()})
 skew_df = pd.DataFrame(skew_rows)
-add("### 6a. Skewness before and after a log transform (log1p)", "", md_table(skew_df), "")
+add("### 6a. Skewness before and after a log transform (log1p)", "", md_table(skew_df), "",
+    f"Delivery time is only mildly right-skewed ({skew_df.iloc[0,1]:.2f}) and a log transform pushes it to about zero "
+    f"({skew_df.iloc[0,2]:.2f}), so models can use it as is. Order value is extremely right-skewed ({skew_df.iloc[1,1]:.1f}) "
+    f"because of the few very large baskets; the log transform reduces this a lot ({skew_df.iloc[1,2]:.2f}) but does not remove it, "
+    "which tells us the extreme baskets are a separate group rather than just the tail of a lognormal distribution. "
+    "Mean and standard-deviation based rules (z-scores) are therefore a poor fit for order value.", "")
 print(skew_df.to_string(index=False))
 
 num_feats = ["items", "order_value_inr", "distance_km", "prep_time_min", "rider_load", "promo_used"]
 corr = tr[num_feats].corrwith(tr["delivery_time_min"]).rename("pearson r with delivery_time_min")
 top3 = corr.reindex(corr.abs().sort_values(ascending=False).index).head(3)
 add("### 6b. Three features most correlated with delivery_time_min", "",
-    md_table(top3.reset_index().rename(columns={"index": "feature"})), "")
+    md_table(top3.reset_index().rename(columns={"index": "feature"})), "",
+    f"Distance is by far the strongest linear driver (r = {top3.iloc[0]:.2f}); kitchen preparation time and the rider's current load "
+    f"follow with much weaker coefficients ({top3.iloc[1]:.2f} and {top3.iloc[2]:.2f}). A longer trip, a slower kitchen and a busier rider "
+    "each add minutes, which is the common-sense ordering and a useful sanity check before modelling. Correlation only measures linear "
+    "association; weather and peak hour act through shifts in level and are not captured by these numbers.", "")
 print("Top-3 correlations:", top3.round(3).to_dict())
 
 # data-quality table: descriptive counts of defects in the raw file (no parameters are learned from them)
@@ -184,7 +203,10 @@ dq = pd.DataFrame([
 ], columns=["dimension", "defect found", "affected rows/cells", "fixed by"])
 add("### 6c. Data-quality table", "",
     "Counts are descriptive counts on the raw file after removing the 400 duplicates; no parameter is learned from them.", "",
-    md_table(dq), "")
+    md_table(dq), "",
+    "Consistency is the largest defect by rows (formatting problems touch roughly a third of all orders) but also the easiest to fix "
+    "because every variant maps unambiguously to one clean value. Completeness needs a judgement (imputation), and accuracy errors "
+    "(impossible values) are removed because they cannot be repaired from the data. No timestamp is outside the stated window, so timeliness is clean.", "")
 print(dq[["dimension", "affected rows/cells"]].to_string(index=False))
 
 # ---------------------------------------------------------------- task 8: hypothesis tests (train only)
@@ -202,8 +224,9 @@ if normal:
 else:
     t1_name = "Mann-Whitney U test"
     t1 = stats.mannwhitneyu(clear, rain, alternative="two-sided")
-dec1 = ("reject H0: rainy-weather deliveries take a different time from clear-weather deliveries"
-        if t1.pvalue < ALPHA else "fail to reject H0: no evidence that rain changes delivery time")
+dec1 = (f"reject H0: rain changes delivery time (rain orders average {rain.mean() - clear.mean():+.1f} min versus clear), "
+        "so the customer-facing ETA must include weather"
+        if t1.pvalue < ALPHA else "fail to reject H0: no evidence that rain changes delivery time, so weather need not drive the ETA")
 add("### Test 1 - clear vs rain delivery time", "",
     f"Normality (Shapiro-Wilk, 500-row random samples, seed {SEED}): clear W = {sh_c.statistic:.4f}, p = {sh_c.pvalue:.3g}; "
     f"rain W = {sh_r.statistic:.4f}, p = {sh_r.pvalue:.3g}. "
@@ -229,8 +252,9 @@ if normal:
     t2_name, t2 = "one-way ANOVA", stats.f_oneway(*groups)
 else:
     t2_name, t2 = "Kruskal-Wallis H test", stats.kruskal(*groups)
-dec2 = ("reject H0: delivery time differs by city, so city-aware ETA handling is worthwhile"
-        if t2.pvalue < ALPHA else "fail to reject H0: no evidence that cities differ, so one ETA policy for all cities is defensible")
+dec2 = ("reject H0: delivery time differs by city, so city-specific ETA handling and capacity planning are worthwhile"
+        if t2.pvalue < ALPHA else "fail to reject H0: the data show no city effect on delivery time, so a single ETA approach "
+        "for all five cities is defensible and city does not need special treatment (this does not prove cities are identical, only that any difference is too small to detect here)")
 add("### Test 2 - delivery time across the five cities", "",
     f"The normality check of test 1 {'supports' if normal else 'argues against'} a parametric test, so {t2_name} is used.", "",
     md_table(pd.DataFrame([
@@ -248,7 +272,9 @@ print(f"T2 {t2_name}: stat={t2.statistic:.4f} p={t2.pvalue:.3g}")
 obs = pd.crosstab(tr["payment_mode"], tr["cancelled"])
 chi2, p3, dof, exp = stats.chi2_contingency(obs)
 exp_df = pd.DataFrame(exp, index=obs.index, columns=obs.columns)
-dec3 = ("reject H0: cancellation rate is associated with payment mode, so payment mode is a useful risk signal"
+_rates = (obs[1] / obs.sum(axis=1))
+dec3 = (f"reject H0: cancellation rates differ by payment mode (highest {_rates.idxmax()} at {_rates.max():.1%}, "
+        f"lowest {_rates.idxmin()} at {_rates.min():.1%}), so payment mode is a useful risk signal for operations"
         if p3 < ALPHA else "fail to reject H0: no evidence that cancellation depends on payment mode")
 add("### Test 3 - payment_mode vs cancelled (chi-square test of independence)", "",
     "Observed frequencies:", "", md_table(obs, index=True), "",
