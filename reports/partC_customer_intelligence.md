@@ -1,0 +1,101 @@
+# Part C - Customer segmentation, anomaly detection and restaurant recommendation
+
+All numbers come from `scripts/partC_intelligence.py`.
+
+## 1. K-Means on the four standardised behaviour columns
+
+`StandardScaler` on monthly_orders, avg_order_value_inr, promo_share, late_night_share; `KMeans(n_init=10, random_state=42)`. The Dunn index is computed from its definition (minimum distance between points of different clusters divided by the maximum distance between two points of the same cluster).
+
+| K | within-cluster SS | Dunn index |
+|---|---|---|
+| 2.0000 | 3587.0425 | 0.1740 |
+| 3.0000 | 900.6426 | 0.3342 |
+| 4.0000 | 811.7905 | 0.0108 |
+| 5.0000 | 741.7513 | 0.0138 |
+| 6.0000 | 702.1487 | 0.0282 |
+| 7.0000 | 667.2131 | 0.0282 |
+
+Elbow: within-cluster SS falls from 3587 (K=2) to 901 (K=3), a drop of 75%, and then only to 812 at K=4 (10% further), after which the curve flattens, so the elbow is at K=3. The Dunn index agrees: it peaks at K=3 (0.334) and collapses to about 0.01 for K=4 and beyond, meaning that from K=4 on the clusters touch (splitting a compact group puts neighbouring points in different clusters). WCSS alone would always keep falling as K grows; only the pair together points clearly to **K = 3**.
+
+## 2. Segment profiles (K = 3) and PCA
+
+Means of the original (unscaled) features per segment:
+
+| segment | customers | monthly_orders | avg_order_value_inr | promo_share | late_night_share | recommended action |
+|---|---|---|---|---|---|---|
+| Late-night big spenders | 338 | 5.0800 | 647.2700 | 0.1500 | 0.4000 | keep late-night kitchens and riders staffed in their cities; offer a premium late-night bundle and priority delivery instead of discounts |
+| Occasional light users | 842 | 3.0600 | 280.6200 | 0.1000 | 0.0500 | re-activation campaign: low-minimum free-delivery offer or a first-order-this-week nudge to raise order frequency |
+| Promo-driven regulars | 620 | 9.0100 | 421.3100 | 0.4500 | 0.1000 | protect margin: replace blanket promo codes with a loyalty or subscription tier and time-limited offers on off-peak slots |
+
+PCA on the same four standardised features:
+
+| component | explained variance ratio | cumulative |
+|---|---|---|
+| PC1 | 0.5341 | 0.5341 |
+| PC2 | 0.4046 | 0.9387 |
+| PC3 | 0.0337 | 0.9724 |
+| PC4 | 0.0276 | 1.0000 |
+
+The ratios sum to 1.000000. 3 components are needed to keep 95% of the variance (the first two keep 93.9%).
+
+Two-dimensional PCA coordinates of each cluster centroid (centroids from the standardised space, projected on PC1 and PC2):
+
+| segment | PC1 | PC2 |
+|---|---|---|
+| Late-night big spenders | 1.4340 | 2.2305 |
+| Occasional light users | -1.5106 | 0.0398 |
+| Promo-driven regulars | 1.2697 | -1.2700 |
+
+Limitation of PCA here: it is linear and unsupervised, so it keeps directions of largest variance, which need not be the directions that separate the segments, and each component mixes all four behaviours, which makes it hard to explain to the business. With only four features, a 2-D picture also throws away 6% of the variance, so two segments that look close in 2-D may still differ in the dropped components.
+
+## 3. Abnormal baskets: three detectors
+
+Data: the cleaned orders (train + test, 11960 rows), missing numeric values replaced by the median. 120 of the 120 injected abnormal baskets are present in the cleaned orders; scoring is against these ids in `anomaly_truth.csv`. The isolation forest uses items, order_value_inr, distance_km, prep_time_min, rider_load with `random_state=42`.
+
+| method | flagged | true positives | precision | recall | F1 |
+|---|---|---|---|---|---|
+| (a) z-score, |z| > 3 | 120 | 120 | 1.0000 | 1.0000 | 1.0000 |
+| (b) IQR rule (1.5 x IQR) | 156 | 120 | 0.7692 | 1.0000 | 0.8696 |
+| (c) isolation forest (contamination 0.01) | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
+
+### Sensitivity of the isolation forest to its contamination setting
+
+| contamination | flagged | true positives | precision | recall | F1 |
+|---|---|---|---|---|---|
+| 0.0050 | 60.0000 | 60.0000 | 1.0000 | 0.5000 | 0.6667 |
+| 0.0100 | 120.0000 | 117.0000 | 0.9750 | 0.9750 | 0.9750 |
+| 0.0200 | 240.0000 | 120.0000 | 0.5000 | 1.0000 | 0.6667 |
+
+### Which method to deploy
+
+Deploy method (a) z-score, |z| > 3 (F1 1.00, precision 1.00, recall 1.00). A z-score rule fails when the data are strongly skewed or when extreme values inflate the mean and standard deviation and hide themselves. Here order value is strongly skewed (skewness 10.5) and the injected baskets do inflate the standard deviation (2721 against 432 without them), but the cut-off (9183) still stays below the smallest injected basket (14264), so the masking is present but not fatal. The IQR rule floods the list with genuine large orders because of the skew.
+
+## 4. Item-based collaborative filtering
+
+| quantity | value |
+|---|---|
+| ratings | 19694 |
+| users in the panel x restaurants | 3000 x 80 |
+| users with at least one rating | 2996 |
+| matrix sparsity (1 - ratings / (3,000 x 80)) | 0.9179 |
+| average ratings per user / per restaurant | 6.6 / 246 |
+
+Method: 20% of the ratings held out at random (`train_test_split`, seed 42; 3939 held-out ratings, 10 from users with no training rating). On the 80% training ratings the user-restaurant matrix is mean-centred by each user's own training mean, item-item cosine similarity is computed between the centred restaurant columns (an unrated entry counts as 0), and a rating for user u and restaurant i is predicted from the (at most) 10 restaurants u rated in training with positive similarity to i (highest similarity first, ties by smaller restaurant_id): u's mean + sum(sim x centred rating) / sum(|sim|). Fallbacks: no positive neighbour -> u's mean; user with no training rating -> the global training mean.
+
+| predictor | test RMSE |
+|---|---|
+| (i) global-mean predictor | 1.1751 |
+| (ii) item-based CF | 1.0055 |
+
+The item-based predictor is lower (1.005 vs 1.175). Reason grounded in the sparsity figure: with 91.8% of the matrix empty each user has only about 6.6 ratings, so a user-based view would be too thin, but each restaurant has about 246 ratings, enough co-raters to estimate stable item-item similarities; the item-based model uses those to shift the user's mean toward the taste group the user's few ratings point to, which the single global mean cannot do.
+
+Top-5 recommendations after refitting on all ratings (restaurants the user has not rated anywhere in `interactions.csv`; ordered by predicted rating rounded to 6 decimals, ties by smaller restaurant_id):
+
+| user | ratings given | user mean | top-5 restaurants (predicted rating) |
+|---|---|---|---|
+| 1 | 7 | 2.1430 | 71 (2.469), 58 (2.344), 56 (2.289), 46 (2.282), 6 (2.279) |
+| 2 | 6 | 3.0000 | 42 (4.782), 68 (4.724), 10 (4.699), 8 (4.680), 59 (4.645) |
+| 3 | 3 | 2.6670 | 1 (4.000), 11 (4.000), 12 (4.000), 13 (4.000), 14 (4.000) |
+
+Users with very few ratings get many predictions equal to their own mean, so the tie-break rule decides their list.
+
