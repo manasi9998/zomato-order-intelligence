@@ -12,8 +12,10 @@ Environment used: Python 3.13, packages pinned in `requirements.txt`. All script
 |---|---|---|
 | 0 | `python data/generate_data.py` | 12,400 raw order rows (400 duplicates), cancel rate 0.0653, 19,694 interactions |
 | A | `PYTHONPATH=. python scripts/partA_clean_and_audit.py` | cleaned rows 11,960; train 9,568 / test 2,392; all assertions pass; writes `reports/partA_data_audit.md` |
+| B1 | `PYTHONPATH=. python scripts/partB_eta.py` (about 7 min) | Lasso chosen by CV; test RMSE 5.57 vs baseline 14.75 (62% lower); writes ETA report, experiment log and `models/eta_pipeline.joblib` |
+| B2 | `PYTHONPATH=. python scripts/partB_cancel.py` | XGBoost chosen by CV PR-AUC (near-tie reported); cost-optimal threshold 0.63; writes cancellation report, `models/cancel_pipeline.joblib`, `models/cancel_threshold.json` |
 
-(Rows for Parts B to E are added as they are built.)
+(Rows for Parts B Stage 3 to E are added as they are built.)
 
 ## Data dictionary - `orders.csv` (raw, deliberately dirty)
 
