@@ -35,7 +35,7 @@ Reports are in `reports/` (one per Part / Stage), model cards and decision recor
 
 ```
 python -m venv .venv && .venv/Scripts/activate        # on Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt                       # CPU torch: add --index-url https://download.pytorch.org/whl/cpu for torch
+pip install -r requirements.txt                       # CPU torch: see the comment at the top of requirements.txt
 python data/generate_data.py                          # only if data/ is missing
 PYTHONPATH=. python scripts/partD_build_index.py      # rebuilds the gitignored Chroma store (needed by /support/ask)
 PYTHONPATH=. uvicorn app.main:app --host 0.0.0.0 --port 8000
