@@ -4,7 +4,7 @@ One repository for the whole system: data audit (Part A), ETA / cancellation / n
 segmentation, anomalies and recommender (Part C), support assistant (Part D), serving and responsible AI (Part E).
 All data is synthetic and produced by `data/generate_data.py` (seed 2026). No real Zomato data is used.
 
-Environment used: Python 3.13, packages pinned in `requirements.txt`. All scripts fix seed 42 and run from the repo root.
+Environment used: Python 3.13, packages pinned in `requirements.txt`. Part D free path: local `Qwen/Qwen2.5-0.5B-Instruct` (CPU), embeddings `sentence-transformers/all-MiniLM-L6-v2`, cross-encoder `cross-encoder/ms-marco-MiniLM-L-6-v2`, in-process ChromaDB; no stub was needed. Run `scripts/partD_build_index.py` before the other Part D scripts (the Chroma folder is gitignored). All scripts fix seed 42 and run from the repo root.
 
 ## Reproduce (run from the repository root, in order)
 
@@ -16,8 +16,14 @@ Environment used: Python 3.13, packages pinned in `requirements.txt`. All script
 | B2 | `PYTHONPATH=. python scripts/partB_cancel.py` | XGBoost chosen by CV PR-AUC (near-tie reported); cost-optimal threshold 0.63; writes cancellation report, `models/cancel_pipeline.joblib`, `models/cancel_threshold.json` |
 | B3 | `PYTHONPATH=. python scripts/partB_neural.py` | MLP (4,609 params) early-stops at epoch 19; test cost INR 5,750 vs XGBoost 5,230 per 1,000 orders, so XGBoost is recommended; writes `models/cancel_mlp.pt` |
 | C | `PYTHONPATH=. python scripts/partC_intelligence.py` | K=3 segments; z-score flags all 120 injected baskets (F1 1.00); item-based CF RMSE 1.006 vs global mean 1.175; writes `reports/partC_customer_intelligence.md` |
+| D1 | `PYTHONPATH=. python scripts/partD_triage.py` (about 7 min on CPU) | zero-shot vs few-shot triage on 100 tickets (87% vs 83%, 0 invalid) |
+| D2 | `PYTHONPATH=. python scripts/partD_build_index.py` | Chroma cosine collection with 18 documents, dimension 384, unit-length vectors |
+| D3 | `PYTHONPATH=. python scripts/partD_retrieval.py` | Hit Rate@3 / MRR for dense, BM25, hybrid, hybrid + cross-encoder; best retriever saved to `models/rag_config.json` |
+| D4 | `PYTHONPATH=. python scripts/partD_rag.py` | similarity-threshold sweep; chosen threshold 0.25 saved to `models/rag_config.json` |
+| D5 | `PYTHONPATH=. python scripts/partD_guardrails.py` | input guard table (20 prompts), harmful-content policy, output guard |
+| D6 | `PYTHONPATH=. python scripts/partD_evaluate.py` (about 9 min) | judge scores, component-wise failure table; human grades go in `data/human_grades.json` |
 
-(Rows for Parts D and E are added as they are built.)
+(Rows for Part E are added as they are built.)
 
 ## Data dictionary - `orders.csv` (raw, deliberately dirty)
 
