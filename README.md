@@ -22,8 +22,33 @@ Environment used: Python 3.13, packages pinned in `requirements.txt`. Part D fre
 | D4 | `PYTHONPATH=. python scripts/partD_rag.py` | similarity-threshold sweep; chosen threshold 0.25 saved to `models/rag_config.json` |
 | D5 | `PYTHONPATH=. python scripts/partD_guardrails.py` | input guard table (20 prompts), harmful-content policy, output guard |
 | D6 | `PYTHONPATH=. python scripts/partD_evaluate.py` (about 9 min) | judge scores, component-wise failure table; human grades go in `data/human_grades.json` |
+| E1 | `PYTHONPATH=. python tests/api_checks.py` | 5 API checks pass (200s, 422, API == offline within 1e-9, injection refused) |
+| E2 | `PYTHONPATH=. python mlops/pipeline_gates.py` | three release gates PASS (exit 0); add `--train <file>` to test a failing file (exit 1) |
+| E3 | `PYTHONPATH=. python scripts/partE_drift.py` | PSI/KS tables: no drift on test, significant drift for distance_km (PSI 4.9) and weather on the shifted copy |
+| E4 | `PYTHONPATH=. python scripts/partE_monitoring_demo.py` | 200 requests: P50 / P95 / P99 latency and 20 JSON log lines |
+| E5 | `PYTHONPATH=. python scripts/partE_responsible_ai.py` | fairness by city, privacy table, oversight bands, model cards, decision records |
+| E6 | `PYTHONPATH=. python scripts/partE_run_verification.py` (a few minutes) | runs E1, E2 (pass and fail), E4 and writes `docs/verification_log.md` |
 
-(Rows for Part E are added as they are built.)
+Reports are in `reports/` (one per Part / Stage), model cards and decision records in `docs/`.
+
+## Run the API (for a new engineer)
+
+```
+python -m venv .venv && .venv/Scripts/activate        # on Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt                       # CPU torch: add --index-url https://download.pytorch.org/whl/cpu for torch
+python data/generate_data.py                          # only if data/ is missing
+PYTHONPATH=. python scripts/partD_build_index.py      # rebuilds the gitignored Chroma store (needed by /support/ask)
+PYTHONPATH=. uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Then open `/docs` for the interactive endpoints, or call `GET /health`, `POST /predict/eta`, `POST /predict/cancel-risk`, `POST /support/ask`.
+Docker: `docker build -t zomato-oi .` then `docker run -p 8000:8000 zomato-oi` (Docker was not installed on the development machine, so the image was never built; see `docs/verification_log.md`).
+
+## Free-path choices
+
+- Language model: local `Qwen/Qwen2.5-0.5B-Instruct` on CPU (no stub needed); embeddings `sentence-transformers/all-MiniLM-L6-v2`; cross-encoder `cross-encoder/ms-marco-MiniLM-L-6-v2`; in-process ChromaDB; BM25 from `rank-bm25`.
+- Stack: Python 3.13, NumPy 2.5, pandas 3.1, scikit-learn 1.10, XGBoost 3.4, PyTorch 2.15 (CPU), FastAPI 0.168; exact pins in `requirements.txt`.
+- Docker: Dockerfile written but not built (not installed on the development machine).
 
 ## Data dictionary - `orders.csv` (raw, deliberately dirty)
 
