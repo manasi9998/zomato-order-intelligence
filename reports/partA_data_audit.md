@@ -14,6 +14,8 @@ Missing cells = total missing across distance_km, prep_time_min, rider_load and 
 | 3 correct types | 12000 | 1440 |
 | 4 remove impossible values | 11960 | 1437 |
 
+Reading the log: the row count only falls where rows are really removed (400 exact duplicates in step 1, 40 impossible orders in step 4). The missing-cell count rises by 240 in step 2 because the text `NA` in weather was hiding genuine gaps from pandas; steps 3 and 4 do not change counts except that step 4 drops rows that happened to be missing 3 cells. `order_value_inr` and `items` are left alone beyond that, so the 120 extreme baskets survive for the anomaly work in Part C.
+
 ## 2. Full step log including outlier flagging and imputation
 
 | cleaning step | rows | missing cells (4 cols) |
@@ -36,6 +38,8 @@ IQR fences for `order_value_inr`, computed on the training set only (Q1 = 404.0,
 |---|---|---|---|
 | train | 9568 | 124 | 0.0130 |
 | test | 2392 | 30 | 0.0125 |
+
+The lower fence is negative (-589), so only the upper tail can flag anything. About 1.3% of train and 1.3% of test orders are flagged, similar shares, which is what a fence learned on train should give on a comparable test set. The flagged rows are mostly the injected abnormal baskets plus a few genuine large orders; they are kept because deleting them would hide the very signal Part C must detect.
 
 Imputation values learned on train only and applied to both sets: distance_km = 3.56, prep_time_min = 18.2, rider_load = 2.0, weather = clear. Zero missing values remain in `train_imputed.csv` and `test_imputed.csv`; `train.csv` and `test.csv` keep their missing values (Part B pipelines impute inside cross-validation).
 
@@ -108,6 +112,8 @@ Maximum absolute difference to the pandas tables: percentage = 3.55e-15, matrix 
 | delivery_time_min | 0.7173 | -0.0730 |
 | order_value_inr | 10.5778 | 0.6741 |
 
+Delivery time is only mildly right-skewed (0.72) and a log transform pushes it to about zero (-0.07), so models can use it as is. Order value is extremely right-skewed (10.6) because of the few very large baskets; the log transform reduces this a lot (0.67) but does not remove it, which tells us the extreme baskets are a separate group rather than just the tail of a lognormal distribution. Mean and standard-deviation based rules (z-scores) are therefore a poor fit for order value.
+
 ### 6b. Three features most correlated with delivery_time_min
 
 | feature | pearson r with delivery_time_min |
@@ -115,6 +121,8 @@ Maximum absolute difference to the pandas tables: percentage = 3.55e-15, matrix 
 | distance_km | 0.7820 |
 | prep_time_min | 0.3703 |
 | rider_load | 0.1915 |
+
+Distance is by far the strongest linear driver (r = 0.78); kitchen preparation time and the rider's current load follow with much weaker coefficients (0.37 and 0.19). A longer trip, a slower kitchen and a busier rider each add minutes, which is the common-sense ordering and a useful sanity check before modelling. Correlation only measures linear association; weather and peak hour act through shifts in level and are not captured by these numbers.
 
 ### 6c. Data-quality table
 
@@ -126,6 +134,8 @@ Counts are descriptive counts on the raw file after removing the 400 duplicates;
 | completeness | 1200 empty cells in distance_km/prep_time_min/rider_load and 240 weather values stored as text 'NA' | 1440 | step 2 (NA -> missing); remaining gaps imputed from train (task 4b) |
 | consistency | 2400 dd/mm/YYYY timestamps, 1438 city values with wrong case/spaces/'Bangalore', 1200 order values stored as 'INR 1,240' text (4408 distinct rows affected) | 4408 | steps 2 and 3 (strings, types) |
 | timeliness | timestamps outside 2026-01-01..2026-04-30 or in the future: none found | 0 | none needed (asserted in task 3) |
+
+Consistency is the largest defect by rows (formatting problems touch roughly a third of all orders) but also the easiest to fix because every variant maps unambiguously to one clean value. Completeness needs a judgement (imputation), and accuracy errors (impossible values) are removed because they cannot be repaired from the data. No timestamp is outside the stated window, so timeliness is clean.
 
 ## 7. Hypothesis tests (imputed train set, alpha = 0.05)
 
@@ -141,7 +151,7 @@ Normality (Shapiro-Wilk, 500-row random samples, seed 42): clear W = 0.9658, p =
 | statistic | 89128.5000 |
 | p-value | 4e-15 |
 | alpha | 0.0500 |
-| decision | reject H0: rainy-weather deliveries take a different time from clear-weather deliveries |
+| decision | reject H0: rain changes delivery time (rain orders average +6.8 min versus clear), so the customer-facing ETA must include weather |
 
 Mean delivery time: clear 51.50 min, rain 58.28 min.
 
@@ -159,7 +169,7 @@ The normality check of test 1 argues against a parametric test, so Kruskal-Walli
 | statistic | 2.9936 |
 | p-value | 0.559 |
 | alpha | 0.0500 |
-| decision | fail to reject H0: no evidence that cities differ, so one ETA policy for all cities is defensible |
+| decision | fail to reject H0: the data show no city effect on delivery time, so a single ETA approach for all five cities is defensible and city does not need special treatment (this does not prove cities are identical, only that any difference is too small to detect here) |
 
 ### Test 3 - payment_mode vs cancelled (chi-square test of independence)
 
@@ -189,7 +199,7 @@ Expected frequencies under independence:
 | statistic | 182.2249 |
 | p-value | 2.92e-39 |
 | alpha | 0.0500 |
-| decision | reject H0: cancellation rate is associated with payment mode, so payment mode is a useful risk signal |
+| decision | reject H0: cancellation rates differ by payment mode (highest cod at 13.6%, lowest wallet at 4.2%), so payment mode is a useful risk signal for operations |
 
 A significant association does not prove causation: payment mode can stand in for other factors (for example order value, distance or who chooses cash on delivery), so changing the payment mode would not necessarily change cancellations.
 
