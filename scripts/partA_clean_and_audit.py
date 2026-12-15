@@ -1,9 +1,12 @@
 """Part A: clean -> split -> flag outliers -> impute -> merge -> numpy check -> EDA -> hypothesis tests.
 
 Run from the repo root:  PYTHONPATH=. python scripts/partA_clean_and_audit.py
+
 Writes: data/train.csv, data/test.csv, data/train_imputed.csv, data/test_imputed.csv,
         reports/partA_data_audit.md
+        
 Every statistic in tasks 5-8 is learned from the TRAIN split only.
+
 """
 import random
 
