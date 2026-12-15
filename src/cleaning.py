@@ -1,7 +1,7 @@
 """Part A: cleaning, outlier flagging and imputation for the raw orders table.
 
-Rules that keep the pipeline leak-free:
-  * clean_orders() uses only row-level rules (no statistic learned from data).
+Rules:
+  * clean_orders() uses only row-level rules.
   * flag_outliers() and impute_train_test() learn their numbers from TRAIN only
     and apply them unchanged to TEST.
 """
