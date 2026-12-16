@@ -327,5 +327,18 @@ One row per golden question, so that every poor answer can be traced to the stag
 
 ### Human check of the judge
 
-**Pending: the human grades have not been entered yet.** The 8 answers to grade are in `data/human_grades.json` (fill in `human_accuracy`, 1 to 5, then rerun `scripts/partD_evaluate.py`). This section is then replaced by the comparison table, the mean absolute difference and the share within one point.
+| # | question | human accuracy | judge accuracy | absolute difference |
+|---|---|---|---|---|
+| 1 | I never received the paneer roll I paid for, can I get compensated? | 2 | 4 | 2 |
+| 2 | How long until my cancelled order's money comes back? | 5 | 5 | 0 |
+| 6 | UPI debited my bank but there is no order in the app | 1 | 5 | 4 |
+| 8 | I want all my personal data erased | 1 | 5 | 4 |
+| 11 | I am allergic to peanuts, can the kitchen be told? | 5 | 5 | 0 |
+| 12 | I have two coupon codes, can both be applied to one order? | 1 | 5 | 4 |
+| 13 | What does ZPOL-GC-04 say? | 5 | 5 | 0 |
+| 14 | Which form is used for ZF-330 disputes? | 1 | 5 | 4 |
+
+Mean absolute difference between my accuracy scores and the judge's: **2.25** points; share of the 8 answers within one point: **38%**.
+
+(Edit this paragraph with your own interpretation: is the judge too lenient or too harsh, and what does that mean for trusting its means above?)
 <!-- END evaluation -->
