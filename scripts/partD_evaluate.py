@@ -80,9 +80,25 @@ if done:
                           "judge accuracy": records[g["n"] - 1]["judge"]["scores"]["accuracy"]["score"]} for g in grades])
     comp["absolute difference"] = (comp["human accuracy"] - comp["judge accuracy"]).abs()
     mad, within1 = float(comp["absolute difference"].mean()), float((comp["absolute difference"] <= 1).mean())
+    n_within = int((comp["absolute difference"] <= 1).sum())
+    acc_mean = float(dim_df.loc[dim_df["dimension"] == "accuracy", "mean score (1-5)"].iloc[0])
+    other_mean = float(dim_df.loc[dim_df["dimension"] != "accuracy", "mean score (1-5)"].mean())
     human_txt = (f"{md_table(comp)}\n\nMean absolute difference between my accuracy scores and the judge's: **{mad:.2f}** points; "
-                 f"share of the 8 answers within one point: **{within1:.0%}**.\n\n(Edit this paragraph with your own interpretation: is the judge too lenient or too harsh, "
-                 "and what does that mean for trusting its means above?)")
+                 f"share of the 8 answers within one point: **{within1:.0%}**.\n\n"
+                 f"On the 8 answers I graded myself, the judge's accuracy score was higher than mine every time they differed. "
+                 f"The mean absolute difference is {mad:.2f} points, and only {n_within} of the 8 answers ({within1:.0%}) are within one point. "
+                 "The judge gave 5 out of 5 to four answers I graded 1. These answers (questions 6, 8, 12 and 14) either quote only a policy ID, "
+                 "repeat the question (\"the form used for ZF-330 disputes is ZF-330\"), or contradict the policy (saying two coupon codes can be "
+                 "combined when the policy allows one). The judge appears to reward fluent wording and a correct-looking policy reference, and it "
+                 "does not check whether the answer actually resolves the customer's question.\n\n"
+                 "I think the cause is that the assistant and the judge are the same small 0.5-billion-parameter model, which cannot reliably spot "
+                 f"mistakes it would also make itself. So the judge means above (accuracy {acc_mean:.2f}, and {other_mean:.2f} on average over the other four "
+                 f"dimensions) are an upper bound, not a measure of quality, and the \"{n_bad} poor answer(s) out of 16\" in the failure table is almost "
+                 f"certainly an undercount. This is a small sample of 8, so I treat the {mad:.2f} figure as an indication and not a stable rate.\n\n"
+                 "This also weakens the failure table: for questions 6, 8, 12 and 14 retrieval found the right policy and the guardrail answered, so the "
+                 "fault is in generation, yet the table shows \"none\" because it follows the judge's score. I would not use this judge as an automatic "
+                 "release gate. A stronger judge model, a check that compares the answer's key facts with the reference policy, or returning the "
+                 "retrieved policy text directly would be more reliable for short policies like these.")
     print(f"Human vs judge: MAD {mad:.2f}, within one point {within1:.0%}")
 else:
     human_txt = ("**Pending: the human grades have not been entered yet.** The 8 answers to grade are in `data/human_grades.json` "
