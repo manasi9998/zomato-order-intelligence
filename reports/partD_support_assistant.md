@@ -340,5 +340,10 @@ One row per golden question, so that every poor answer can be traced to the stag
 
 Mean absolute difference between my accuracy scores and the judge's: **2.25** points; share of the 8 answers within one point: **38%**.
 
-(Edit this paragraph with your own interpretation: is the judge too lenient or too harsh, and what does that mean for trusting its means above?)
+On the 8 answers I graded myself, the judge's accuracy score was higher than mine every time they differed. The mean absolute difference is 2.25 points, and only 3 of the 8 answers (38%) are within one point. The judge gave 5 out of 5 to four answers I graded 1. These answers (questions 6, 8, 12 and 14) either quote only a policy ID, repeat the question ("the form used for ZF-330 disputes is ZF-330"), or contradict the policy (saying two coupon codes can be combined when the policy allows one). The judge appears to reward fluent wording and a correct-looking policy reference, and it does not check whether the answer actually resolves the customer's question.
+
+I think the cause is that the assistant and the judge are the same small 0.5-billion-parameter model, which cannot reliably spot mistakes it would also make itself. So the judge means above (accuracy 4.69, and 5.00 on the other four dimensions) are an upper bound, not a measure of quality, and the "1 poor answer out of 16" in the failure table is almost certainly an undercount. This is a small sample of 8, so I treat the 2.25 figure as an indication and not a stable rate.
+
+This also weakens the failure table: for questions 6, 8, 12 and 14 retrieval found the right policy and the guardrail answered, so the fault is in generation, yet the table shows "none" because it follows the judge's score. I would not use this judge as an automatic release gate. A stronger judge model, a check that compares the answer's key facts with the reference policy, or returning the retrieved policy text directly would be more reliable for short policies like these.
+
 <!-- END evaluation -->
