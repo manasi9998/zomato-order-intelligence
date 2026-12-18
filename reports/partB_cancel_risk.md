@@ -25,7 +25,7 @@ Accuracy is misleading here because a model that never flags anything already sc
 | logistic regression WITH refund_issued and delivery_time_min | 0.9976 |
 | logistic regression, leak-free feature set | 0.8061 |
 
-The first number is not skill. `refund_issued` is recorded after the outcome and equals 1 for every cancelled order, and `delivery_time_min` only exists once a delivery has happened, so neither is known when the order is placed and the cancellation decision has to be made. Both are removed and everything below uses the leak-free feature set.
+The first number is not skill. `refund_issued` is recorded after the outcome and equals 1 for every cancelled order, and `delivery_time_min` only exists once a delivery has happened, so neither is known when the order is placed and the cancellation decision has to be made. Removing them drops the test ROC-AUC from 0.998 to 0.806, so the honest ability to rank orders at order time is far lower than the leaked model suggests; a score near 1.0 on a rare event should be treated as a warning sign, not a result. Both are removed and everything below uses the leak-free feature set.
 
 ### Leakage register additions for this stage
 
@@ -68,6 +68,8 @@ Precision, recall and F1 were also computed by hand from the confusion-matrix ce
 | recall | 0.7197 | 0.7197 |
 | F1 | 0.2656 | 0.2656 |
 
+The default model looks careful, with precision 0.68, but its recall is only 0.08: it finds 13 of the 157 real cancellations in the test set and misses the rest, because with so few positives the 0.5 cut-off is almost never reached. Class weights flip the trade-off (recall 0.72, precision 0.16, 581 false alarms). Neither is the right operating point; the right one depends on the cost of each mistake, which is why the threshold is tuned on cost in section 6.
+
 Class prediction versus predicted probability for five test orders (default model): the class is just the probability cut at 0.5, so it throws away how close an order was to the line.
 
 | order_id | actual | predicted probability | predicted class (0.5) |
@@ -92,6 +94,8 @@ Stratified 5-fold CV on the training set (`shuffle=True, random_state=42`, ident
 
 Best by mean CV precision-recall AUC: **(e) XGBoost scale_pos_weight** (0.2705); the runner-up is (a) LogReg default (0.2608). The gap (0.0097) is smaller than one fold standard deviation (0.0232), so this is a near-tie and the choice is not clear-cut; I still pick by the stated criterion.
 
+The main lesson from the table is that class weights and SMOTE did not improve the ranking quality: their PR-AUC (0.250 and 0.251) is no better than the default logistic regression (0.261). They mostly move the operating point, trading precision for recall, and a threshold chosen on cost does that more directly. XGBoost is chosen because it has the highest mean PR-AUC and the smallest fold-to-fold spread, not because it wins by a wide margin.
+
 ## 5. Interpretable tree and pruning
 
 | tree | depth | train PR-AUC | test PR-AUC (reporting) | train-test gap |
@@ -99,7 +103,7 @@ Best by mean CV precision-recall AUC: **(e) XGBoost scale_pos_weight** (0.2705);
 | unpruned (no depth limit) | 24 | 1.0000 | 0.0846 | 0.9154 |
 | pruned (max_depth=4, min_samples_leaf=50) | 4 | 0.2072 | 0.2112 | -0.0040 |
 
-The unpruned tree memorises the training data (train PR-AUC 1.000) and falls to 0.085 on test; pruning (depth and leaf size chosen by 5-fold CV PR-AUC from depth 3-4 and leaf size 20/50/100) shrinks the train-test gap from 0.915 to -0.004.
+The unpruned tree memorises the training data (train PR-AUC 1.000) and falls to 0.085 on test; pruning (depth and leaf size chosen by 5-fold CV PR-AUC from depth 3-4 and leaf size 20/50/100) shrinks the train-test gap from 0.915 to -0.004. A tree with no depth limit memorises individual training orders, so its training score says nothing about new orders. The pruned tree is readable, but its test PR-AUC (0.211) is well below the chosen model's figure in section 6, so it is useful for explanation, not for serving.
 
 Root node Gini impurity by hand, 1 - sum(p^2) with p(cancelled) = 0.0654: 0.1222916096; library `tree_.impurity[0]`: 0.1222916096; equal to within 1e-9 (asserted).
 
@@ -184,6 +188,8 @@ Lowest training out-of-fold cost: threshold **0.63** (5668.9 INR per 1,000 order
 
 Test precision-recall AUC of the final model: 0.3289 (no-skill 0.0656). Test reference costs per 1,000 orders: flag nobody 7876.3, flag everybody 14015.5.
 
+At the chosen threshold the test cost is 5230 against 5656 at 0.5 and 7876 for doing nothing, a saving of 34% on the do-nothing policy. A missed cancellation costs 8 times a wasted call, so for well-calibrated probabilities the best cut-off would be low (about 0.11). The chosen model was trained with `scale_pos_weight` = 14.3, which inflates its probabilities by roughly that factor, so the cost-optimal cut-off lands near 0.63 on its own scale (a calibrated 0.11 corresponds to about 0.64 after that weighting). The saving is real but modest: even the best model catches about half of the cancellations, and the test cost is lower than the training estimate, which I read as sampling variation (only 157 test positives) and not as proof the model improved.
+
 ## 7. Explanation with SHAP
 
 SHAP `TreeExplainer` on the XGBoost model (the chosen model), explaining the test orders. Values are in log-odds (the raw margin), not probability.
@@ -217,6 +223,8 @@ In plain language:
 - Order 107570 (highest predicted risk, risk 94.8%): the model's score is driven mainly by distance_km = 10.66 (raises risk), weather = heavy_rain (raises risk), payment_mode = cod (raises risk).
 - Order 100373 (near the median, risk 28.9%): the model's score is driven mainly by weather = heavy_rain (raises risk), rider_load = 1.00 (lowers risk), promo_used = 1.00 (lowers risk).
 - Order 100533 (lowest predicted risk, risk 1.8%): the model's score is driven mainly by order_value_inr = 124.00 (lowers risk), rider_load = 0.00 (lowers risk), rest_rating = 5.00 (lowers risk).
+
+The global ranking (num__rider_load, cat__payment_mode_cod, num__order_value_inr, ...) shows the model leans on rider load, cash payment, basket value and distance. These are the kinds of order-time signals an operations team can act on, but SHAP describes what the model uses, not what causes a cancellation. Each sentence above covers only the top three contributions of one order, so it is an explanation of that score, not a rule.
 
 ## 8. Artefacts
 

@@ -114,6 +114,8 @@ rep.add("## 2. Leakage audit with evidence", "",
         ], columns=["model (test ROC-AUC, reporting figure)", "ROC-AUC"])), "",
         "The first number is not skill. `refund_issued` is recorded after the outcome and equals 1 for every cancelled order, and `delivery_time_min` "
         "only exists once a delivery has happened, so neither is known when the order is placed and the cancellation decision has to be made. "
+        f"Removing them drops the test ROC-AUC from {leak_auc:.3f} to {clean_auc_report:.3f}, so the honest ability to rank orders at order time is "
+        "far lower than the leaked model suggests; a score near 1.0 on a rare event should be treated as a warning sign, not a result. "
         "Both are removed and everything below uses the leak-free feature set.", "",
         "### Leakage register additions for this stage", "",
         md_table(pd.DataFrame([
@@ -150,6 +152,11 @@ for label, (tn, fp, fn, tp), hand, lib, _, _ in sections:
             md_table(pd.DataFrame([[tn, fp], [fn, tp]], index=["actual 0", "actual 1"], columns=["pred 0", "pred 1"]), index=True), "",
             md_table(pd.DataFrame([["precision", hand[0], lib[0]], ["recall", hand[1], lib[1]], ["F1", hand[2], lib[2]]],
                                   columns=["metric", "by hand from cells", "library"])), "")
+_d, _w = sections[0], sections[1]
+rep.add(f"The default model looks careful, with precision {_d[3][0]:.2f}, but its recall is only {_d[3][1]:.2f}: it finds {_d[1][3]} of the "
+        f"{_d[1][3] + _d[1][2]} real cancellations in the test set and misses the rest, because with so few positives the 0.5 cut-off is almost never reached. "
+        f"Class weights flip the trade-off (recall {_w[3][1]:.2f}, precision {_w[3][0]:.2f}, {_w[1][1]} false alarms). Neither is the right operating point; "
+        "the right one depends on the cost of each mistake, which is why the threshold is tuned on cost in section 6.", "")
 rep.add("Class prediction versus predicted probability for five test orders (default model): the class is just the probability cut at 0.5, "
         "so it throws away how close an order was to the line.", "",
         md_table(pd.DataFrame({"order_id": test.loc[five, "order_id"].to_numpy(), "actual": y_te[:5],
@@ -196,7 +203,11 @@ rep.add("## 4. Resampling inside the validation loop: five approaches", "",
         f"({ranked.loc[1, 'PR-AUC']:.4f}). " +
         (f"The gap ({gap:.4f}) is smaller than one fold standard deviation ({sd_best:.4f}), so this is a near-tie and the choice is not clear-cut; "
          "I still pick by the stated criterion." if near_tie else
-         f"The gap ({gap:.4f}) is larger than one fold standard deviation ({sd_best:.4f}), so the ranking is reasonably clear."), "")
+         f"The gap ({gap:.4f}) is larger than one fold standard deviation ({sd_best:.4f}), so the ranking is reasonably clear."), "",
+        "The main lesson from the table is that class weights and SMOTE did not improve the ranking quality: their PR-AUC "
+        f"({cv_df.iloc[1]['PR-AUC']:.3f} and {cv_df.iloc[2]['PR-AUC']:.3f}) is no better than the default logistic regression ({cv_df.iloc[0]['PR-AUC']:.3f}). "
+        "They mostly move the operating point, trading precision for recall, and a threshold chosen on cost does that more directly. "
+        "XGBoost is chosen because it has the highest mean PR-AUC and the smallest fold-to-fold spread, not because it wins by a wide margin.", "")
 best_pipe = approaches[best_name]
 
 # ------------------------------------------------------------------ task 13: decision tree and pruning
@@ -229,7 +240,10 @@ rules = export_text(tree_pruned, feature_names=tnames, max_depth=4)
 rep.add("## 5. Interpretable tree and pruning", "", md_table(t_df), "",
         f"The unpruned tree memorises the training data (train PR-AUC {t_rows[0][2]:.3f}) and falls to {t_rows[0][3]:.3f} on test; pruning "
         f"(depth and leaf size chosen by 5-fold CV PR-AUC from depth 3-4 and leaf size 20/50/100) shrinks the train-test gap from "
-        f"{t_df.loc[0, 'train-test gap']:.3f} to {t_df.loc[1, 'train-test gap']:.3f}.", "",
+        f"{t_df.loc[0, 'train-test gap']:.3f} to {t_df.loc[1, 'train-test gap']:.3f}. "
+        "A tree with no depth limit memorises individual training orders, so its training score says nothing about new orders. "
+        f"The pruned tree is readable, but its test PR-AUC ({t_df.loc[1, 'test PR-AUC (reporting)']:.3f}) is well below the chosen model's figure in section 6, "
+        "so it is useful for explanation, not for serving.", "",
         f"Root node Gini impurity by hand, 1 - sum(p^2) with p(cancelled) = {p1:.4f}: {gini_hand:.10f}; library `tree_.impurity[0]`: {gini_lib:.10f}; "
         "equal to within 1e-9 (asserted).", "", "Pruned tree rules (depth at most 4):", "", "```", rules.rstrip(), "```", "")
 
@@ -277,7 +291,15 @@ rep.add("## 6. Threshold tuning by business cost", "",
         "That fixed threshold is saved in `models/cancel_threshold.json` and applied once to the test set:", "",
         md_table(th_df), "",
         f"Test precision-recall AUC of the final model: {test_pr_auc:.4f} (no-skill {noskill_pr:.4f}). Test reference costs per 1,000 orders: flag nobody "
-        f"{cost_none_te:.1f}, flag everybody {cost_all_te:.1f}.", "")
+        f"{cost_none_te:.1f}, flag everybody {cost_all_te:.1f}.", "",
+        f"At the chosen threshold the test cost is {th_df.iloc[0]['cost INR / 1,000 orders']:.0f} against {th_df.iloc[1]['cost INR / 1,000 orders']:.0f} at 0.5 "
+        f"and {cost_none_te:.0f} for doing nothing, a saving of {1 - th_df.iloc[0]['cost INR / 1,000 orders'] / cost_none_te:.0%} on the do-nothing policy. "
+        f"A missed cancellation costs {FN_COST / FP_COST:.0f} times a wasted call, so for well-calibrated probabilities the best cut-off would be low "
+        f"(about {FP_COST / (FN_COST + FP_COST):.2f}). The chosen model was trained with `scale_pos_weight` = {spw:.1f}, which inflates its probabilities by roughly "
+        f"that factor, so the cost-optimal cut-off lands near {best_th:.2f} on its own scale (a calibrated {FP_COST / (FN_COST + FP_COST):.2f} corresponds to about "
+        f"{spw * FP_COST / (FN_COST + FP_COST) / (1 + (spw - 1) * FP_COST / (FN_COST + FP_COST)):.2f} after that weighting). "
+        "The saving is real but modest: even the best model catches about half of the cancellations, and the test cost is lower than the training "
+        "estimate, which I read as sampling variation (only 157 test positives) and not as proof the model improved.", "")
 
 # ------------------------------------------------------------------ task 15: SHAP on the tree-based model
 if best_name.startswith("(e)"):
@@ -329,7 +351,10 @@ rep.add("## 7. Explanation with SHAP", "",
         "Global importance, the five features with the largest mean absolute SHAP value:", "",
         md_table(imp.rename("mean |SHAP|").reset_index().rename(columns={"index": "feature"})), "",
         "Three test orders, top three contributions each. Additivity `base + sum(SHAP) == predict(output_margin=True)` was asserted to within 1e-4 for each:", "",
-        md_table(shap_df), "", "In plain language:", "", *[f"- {s}" for s in sentences], "")
+        md_table(shap_df), "", "In plain language:", "", *[f"- {s}" for s in sentences], "",
+        f"The global ranking ({', '.join(imp.index[:3])}, ...) shows the model leans on rider load, cash payment, basket value and distance. "
+        "These are the kinds of order-time signals an operations team can act on, but SHAP describes what the model uses, not what causes a cancellation. "
+        "Each sentence above covers only the top three contributions of one order, so it is an explanation of that score, not a rule.", "")
 
 # ------------------------------------------------------------------ task 16: save the final pipeline
 joblib.dump(final_pipe, "models/cancel_pipeline.joblib", compress=3)
