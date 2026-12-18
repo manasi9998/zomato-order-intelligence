@@ -169,11 +169,19 @@ print(f"kNN best k = {best_k}")
 print("kNN:")
 knn_pipe = make_pipeline(KNeighborsRegressor(n_neighbors=best_k), freq_counts, linear=True)
 log_run("R02_knn", "KNeighborsRegressor", knn_pipe, {"n_neighbors": best_k}, "k chosen by 5-fold CV")
+_c = coef_df.set_index("feature")["coefficient (min)"]
+if set(_c.index) == {"cat__weather_heavy_rain", "num__distance_km", "cat__weather_rain"}:
+    coef_comment = (f"Weather dominates the largest coefficients. Heavy rain adds about {_c['cat__weather_heavy_rain']:.1f} minutes compared with clear weather, "
+                    f"rain about {_c['cat__weather_rain']:.1f}, and distance adds {_c['num__distance_km']:.1f} minutes per standard deviation. "
+                    "This matches how a delivery business would expect time to behave, so the linear model is easy to explain.")
+else:
+    coef_comment = "The three largest coefficients are listed above; read each as a difference from its baseline category or per standard deviation."
 rep.add("## 3. Linear and distance-based models", "",
         f"Linear regression on the full-rank design: the preprocessed matrix has {Xtr_lin.shape[1]} columns and, with an intercept column, "
         f"`np.linalg.matrix_rank` = {rank} = {Xtr_lin.shape[1]} + 1 (full column rank, thanks to `drop=\"first\"`).", "",
         "Three largest coefficients by absolute value (numeric features are standardised, so their coefficients are minutes per standard deviation; "
         "a dummy's coefficient is a difference from its baseline category):", "", md_table(coef_df), "",
+        coef_comment, "",
         "kNN (standardised features), k chosen from the odd values 3 to 31 by 5-fold CV (shuffled, seed 42) on the training set:", "",
         md_table(knn_tab), "", f"Chosen k = {best_k}.", "")
 
@@ -207,7 +215,8 @@ rep.add("## 4. Regularisation", "",
         md_table(pd.DataFrame({"model": list(best_alpha), "chosen alpha": [f"{v:.4g}" for v in best_alpha.values()]})), "",
         f"At the chosen alpha Lasso sets exactly {len(lasso_zero)} of {n_total} coefficients to zero: "
         f"{', '.join(lasso_zero) if lasso_zero else 'none'}. A zeroed dummy means that category is no different from its baseline category; "
-        "a zeroed numeric feature adds nothing once the others are in the model. Lasso can do this because its L1 penalty has corners on the axes, "
+        "a zeroed numeric feature adds nothing once the others are in the model. In this data that is plausible: delivery time depends on a few physical factors "
+        "(distance, weather, kitchen time, rider load), so who is ordering, how they pay or what they order adds little once those are known. Lasso can do this because its L1 penalty has corners on the axes, "
         "so the optimum often lands exactly at zero; Ridge's squared (L2) penalty is smooth and only shrinks coefficients toward zero without reaching it.", "")
 
 # ------------------------------------------------------------------ task 5: tree ensembles
@@ -251,7 +260,7 @@ rep.add("## 5. Tree ensembles", "",
             ["random forest R2 on the test set (reporting figure only)", rf_test_r2_report],
         ], columns=["measure", "value"])), "",
         f"The out-of-bag and validation R-squared values are close ({rf_model.oob_score_:.3f} vs {rf_val_r2:.3f}), so the forest is not overfitting "
-        "and the out-of-bag estimate is a trustworthy stand-in for held-out performance.", "",
+        "and the out-of-bag estimate is a trustworthy stand-in for held-out performance when no spare data is available.", "",
         f"XGBoost (learning rate 0.05, depth 4, early stopping with patience 50 evaluated on the same validation split): best iteration = {best_iter}, "
         f"validation RMSE = {xgb_es_val:.3f}. Early stopping is used only for this fit, never inside cross-validation.", "",
         "Five most important features of the random forest (computed on the 80% fit / 20% validation split):", "",
@@ -259,7 +268,11 @@ rep.add("## 5. Tree ensembles", "",
         "Permutation importance (validation split, 5 repeats, drop in R2):", "",
         md_table(imp_perm.rename("importance").reset_index().rename(columns={"index": "feature"})), "",
         "The two rankings can disagree because impurity importance is computed on the training data and favours features with many split points, "
-        "and it splits credit between correlated features, whereas permutation importance measures the loss of accuracy on held-out data when one feature is scrambled.", "")
+        "and it splits credit between correlated features, whereas permutation importance measures the loss of accuracy on held-out data when one feature is scrambled. "
+        + (f"Here the two rankings agree on the same five features in the same order, led by `{imp_impurity.index[0]}` "
+           f"({imp_impurity.iloc[0]:.0%} of the impurity importance); with one dominant feature there is little room to disagree."
+           if list(imp_impurity.index) == list(imp_perm.index) else
+           "Here the two rankings differ in the order or membership of the top five, as the tables show."), "")
 
 # ------------------------------------------------------------------ task 6: tuning and tracking
 print("Grid search (random forest):")
@@ -311,6 +324,10 @@ rep.add("## 6. Validation protocol, tuning and experiment tracking", "",
         "Eight best runs by mean CV RMSE:", "", md_table(top), "",
         f"The chosen model is **{best['model']}** ({best_id}), selected by the lowest mean CV RMSE ({best['cv_rmse_mean']:.3f}); "
         "its parameters are in the `FINAL` row. It was refit on the whole training set and evaluated once on the test set.", "",
+        f"A regularised linear model beat the best XGBoost run (mean CV RMSE {best['cv_rmse_mean']:.2f} vs {log_df.loc[log_df['model'] == 'XGBRegressor', 'cv_rmse_mean'].min():.2f}). "
+        "I think this is because `data/generate_data.py` builds delivery time as a linear formula in distance, preparation time, rider load, weather and the peak-hour flag "
+        "plus noise, so flexible tree models have nothing extra to learn. On real data with strong interactions I would expect trees to do better, "
+        "so this result should not be read as 'linear models are better'.", "",
         "### Final result and success criterion", "",
         md_table(pd.DataFrame([
             ["baseline test RMSE (min)", baseline_rmse],
@@ -349,9 +366,13 @@ rep.add("## 7. Residual and segment analysis (test set, final model)", "",
          if widening else
          "In these bands the spread of errors does not widen steadily with distance (residual SD "
          + ", ".join(f"{b} {band_std[b]:.2f}" for b in BAND_LABELS) + " min); the app can use a similar margin for all distances."), "",
-        f"In plain terms: a typical estimate is off by about {t_mae:.1f} minutes (MAE), and large misses are around {t_rmse:.1f} minutes (RMSE). "
-        f"Limitations: the model only knows the features listed above, so unusual events (road closures, restaurant delays beyond the average preparation time) are invisible to it, "
-        f"and it is least reliable for the segment `{worst['segment']}` (RMSE {worst['RMSE (min)']:.2f} min). It is trained on synthetic data from one 4-month window.", "")
+        f"In plain terms: a typical estimate is off by about {t_mae:.1f} minutes (MAE), and large misses are around {t_rmse:.1f} minutes (RMSE), "
+        f"a {1 - t_rmse / baseline_rmse:.0%} improvement on the {baseline_rmse:.1f}-minute baseline.", "",
+        f"Limitations: the least reliable segment is orders with a missing distance, where the RMSE is {rmse(y_te[mm], p_te[mm]):.1f} minutes "
+        f"({int(mm.sum())} test orders), because the model falls back on the typical distance and loses its strongest feature. "
+        f"Among the segments with a known distance, `{worst['segment']}` is weakest (RMSE {worst['RMSE (min)']:.2f} min). "
+        "The app should therefore ask for the address before showing an estimate. The model also cannot see unusual events (road closures, "
+        "restaurant delays beyond the average preparation time), and it is trained on synthetic data from one 4-month window.", "")
 
 # ------------------------------------------------------------------ task 8: artefact
 os.makedirs("models", exist_ok=True)

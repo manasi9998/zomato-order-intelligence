@@ -47,6 +47,8 @@ Three largest coefficients by absolute value (numeric features are standardised,
 | num__distance_km | 11.0024 | +1 unit of distance_km adds +4.06 min (= +11.00 min per standard deviation, all else equal) |
 | cat__weather_rain | 5.8285 | rain is +5.83 min versus the baseline category 'clear' of weather, all else equal |
 
+Weather dominates the largest coefficients. Heavy rain adds about 13.9 minutes compared with clear weather, rain about 5.8, and distance adds 11.0 minutes per standard deviation. This matches how a delivery business would expect time to behave, so the linear model is easy to explain.
+
 kNN (standardised features), k chosen from the odd values 3 to 31 by 5-fold CV (shuffled, seed 42) on the training set:
 
 | k | mean CV RMSE | std |
@@ -95,7 +97,7 @@ Penalty strength chosen by 5-fold CV over a logarithmic grid of 13 values from 1
 | Lasso | 0.01 |
 | ElasticNet | 0.001 |
 
-At the chosen alpha Lasso sets exactly 10 of 30 coefficients to zero: num__items, num__hour_sin, num__rest_rating, num__rest_freq, cat__payment_mode_cod, cat__payment_mode_wallet, cat__city_Delhi, cat__city_Mumbai, cat__city_Pune, cat__cuisine_Pizza. A zeroed dummy means that category is no different from its baseline category; a zeroed numeric feature adds nothing once the others are in the model. Lasso can do this because its L1 penalty has corners on the axes, so the optimum often lands exactly at zero; Ridge's squared (L2) penalty is smooth and only shrinks coefficients toward zero without reaching it.
+At the chosen alpha Lasso sets exactly 10 of 30 coefficients to zero: num__items, num__hour_sin, num__rest_rating, num__rest_freq, cat__payment_mode_cod, cat__payment_mode_wallet, cat__city_Delhi, cat__city_Mumbai, cat__city_Pune, cat__cuisine_Pizza. A zeroed dummy means that category is no different from its baseline category; a zeroed numeric feature adds nothing once the others are in the model. In this data that is plausible: delivery time depends on a few physical factors (distance, weather, kitchen time, rider load), so who is ordering, how they pay or what they order adds little once those are known. Lasso can do this because its L1 penalty has corners on the axes, so the optimum often lands exactly at zero; Ridge's squared (L2) penalty is smooth and only shrinks coefficients toward zero without reaching it.
 
 ## 5. Tree ensembles
 
@@ -107,7 +109,7 @@ ETA validation split: `train_test_split(train, test_size=0.2, random_state=42)` 
 | random forest R2 on the 20% ETA validation split | 0.8336 |
 | random forest R2 on the test set (reporting figure only) | 0.8298 |
 
-The out-of-bag and validation R-squared values are close (0.836 vs 0.834), so the forest is not overfitting and the out-of-bag estimate is a trustworthy stand-in for held-out performance.
+The out-of-bag and validation R-squared values are close (0.836 vs 0.834), so the forest is not overfitting and the out-of-bag estimate is a trustworthy stand-in for held-out performance when no spare data is available.
 
 XGBoost (learning rate 0.05, depth 4, early stopping with patience 50 evaluated on the same validation split): best iteration = 152, validation RMSE = 5.524. Early stopping is used only for this fit, never inside cross-validation.
 
@@ -133,7 +135,7 @@ Permutation importance (validation split, 5 repeats, drop in R2):
 | num__rider_load | 0.0402 |
 | num__is_peak | 0.0390 |
 
-The two rankings can disagree because impurity importance is computed on the training data and favours features with many split points, and it splits credit between correlated features, whereas permutation importance measures the loss of accuracy on held-out data when one feature is scrambled.
+The two rankings can disagree because impurity importance is computed on the training data and favours features with many split points, and it splits credit between correlated features, whereas permutation importance measures the loss of accuracy on held-out data when one feature is scrambled. Here the two rankings agree on the same five features in the same order, led by `num__distance_km` (69% of the impurity importance); with one dominant feature there is little room to disagree.
 
 ## 6. Validation protocol, tuning and experiment tracking
 
@@ -153,6 +155,8 @@ Eight best runs by mean CV RMSE:
 | S10_xgb_random | XGBRegressor | 5.5960 | 0.1763 | 5.5491 |
 
 The chosen model is **Lasso** (R04_lasso), selected by the lowest mean CV RMSE (5.404); its parameters are in the `FINAL` row. It was refit on the whole training set and evaluated once on the test set.
+
+A regularised linear model beat the best XGBoost run (mean CV RMSE 5.40 vs 5.52). I think this is because `data/generate_data.py` builds delivery time as a linear formula in distance, preparation time, rider load, weather and the peak-hour flag plus noise, so flexible tree models have nothing extra to learn. On real data with strong interactions I would expect trees to do better, so this result should not be read as 'linear models are better'.
 
 ### Final result and success criterion
 
@@ -185,7 +189,9 @@ Residual = actual - predicted. Mean = 0.012 min, standard deviation = 5.573 min.
 
 The spread of errors widens with distance (residual SD 4.35 < 4.94 < 5.93 min for short, medium, long). A single point estimate therefore overstates certainty for long trips; the app should show a range that widens with distance.
 
-In plain terms: a typical estimate is off by about 4.2 minutes (MAE), and large misses are around 5.6 minutes (RMSE). Limitations: the model only knows the features listed above, so unusual events (road closures, restaurant delays beyond the average preparation time) are invisible to it, and it is least reliable for the segment `city: Pune` (RMSE 6.24 min). It is trained on synthetic data from one 4-month window.
+In plain terms: a typical estimate is off by about 4.2 minutes (MAE), and large misses are around 5.6 minutes (RMSE), a 62% improvement on the 14.7-minute baseline.
+
+Limitations: the least reliable segment is orders with a missing distance, where the RMSE is 14.1 minutes (91 test orders), because the model falls back on the typical distance and loses its strongest feature. Among the segments with a known distance, `city: Pune` is weakest (RMSE 6.24 min). The app should therefore ask for the address before showing an estimate. The model also cannot see unusual events (road closures, restaurant delays beyond the average preparation time), and it is trained on synthetic data from one 4-month window.
 
 ## 8. Artefact
 
