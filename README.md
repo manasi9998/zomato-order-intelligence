@@ -80,3 +80,23 @@ Docker: `docker build -t zomato-oi .` then `docker run -p 8000:8000 zomato-oi` (
 - `help_center.json`, `golden_set.json`: 18 policy documents (doc_id, text) and 16 questions with the expected_doc_id that answers each.
 - `anomaly_truth.csv`: order_id of the 120 injected abnormal baskets; used only to score detectors in Part C.
 - Part A outputs: `train.csv`, `test.csv` (missing values kept), `train_imputed.csv`, `test_imputed.csv` (train-learned imputation).
+
+## Fresh-clone reproduction check
+
+On 20 December 2026 the committed state of `main` (commit `ee5e853`) was cloned into an empty folder, a new virtual environment was created, `requirements.txt` was installed, and every command in the table above (0 to E6) was run in order from the repository root. Every step exited with status 0.
+
+| step | seconds | | step | seconds |
+|---|---|---|---|---|
+| pip install | 439 | | D2 build index | 35 |
+| 0 generate data | 2 | | D3 retrieval | 40 |
+| A clean and audit | 6 | | D4 threshold sweep | 44 |
+| B1 ETA | 329 | | D5 guardrails | 52 |
+| B2 cancellation | 20 | | D6 judge evaluation | 377 |
+| B3 neural | 12 | | E1 API checks | 43 |
+| C intelligence | 5 | | E2 gates | 8 |
+| D1 triage | 391 | | E3 drift / E4 monitoring / E5 responsible AI / E6 verification | 7 / 13 / 8 / 74 |
+
+What matched and what did not:
+- The three saved models (`eta_pipeline.joblib`, `cancel_pipeline.joblib`, `cancel_mlp.pt`) and `cancel_threshold.json` were reproduced byte for byte, and every report was identical except for the items below.
+- Expected run-to-run differences: timestamps, the run date and latency figures in `docs/verification_log.md` and in the latency row of the Part E report; last-digit floating-point noise in a few random-forest rows of `experiments/experiment_log.csv`.
+- Not covered by this check: a first-time download of the Hugging Face models (they were already cached on the test machine), other operating systems or Python versions, and the Docker image build (Docker was not available).
