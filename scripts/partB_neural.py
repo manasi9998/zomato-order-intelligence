@@ -175,6 +175,21 @@ else:
             "The network's threshold was set on a small validation part, adding noise. Revisit it only if far more data or richer features become available.")
 assert len(reco.split()) <= 150, len(reco.split())
 
+_lr0 = float(hist["learning rate"].iloc[0])
+_cut = hist.index[hist["learning rate"] < _lr0 - 1e-12]
+_cut_epoch = int(hist.loc[_cut[0], "epoch"]) if len(_cut) else None
+epoch_comment = (f"Training loss keeps falling to the last epoch ({hist['train loss'].iloc[0]:.2f} to {hist['train loss'].iloc[-1]:.2f}) while validation "
+                 f"PR-AUC peaks at epoch {best_epoch} and then drifts down, the usual sign that the network starts to memorise the training orders. "
+                 + (f"The scheduler first halved the rate at epoch {_cut_epoch}, after that peak, so here it did not improve the best result; "
+                    "early stopping did the real work." if _cut_epoch and _cut_epoch > best_epoch else
+                    "The scheduler's halving of the rate did not lift the validation score further; early stopping did the real work."))
+cmp_comment = (f"The network flags more of the real cancellations (recall {m['recall']:.2f} against {x['recall']:.2f}) but at lower precision "
+               f"({m['precision']:.2f} against {x['precision']:.2f}), so it triggers more unnecessary confirmation calls. Its PR-AUC ({m['PR-AUC']:.3f} against "
+               f"{x['PR-AUC']:.3f}) does not depend on any threshold, so the gap in ranking quality cannot be blamed on where the cut-off was set; the threshold "
+               f"only affects the cost column. The network's best validation PR-AUC ({best_ap:.3f}) is also higher than its test figure, which is expected because that "
+               "validation set was used to pick the epoch. With about 9,500 training orders and 35 tabular features, a tree ensemble is often as good as or better than a "
+               "small network, and this comparison is consistent with that.")
+
 rep.add("# Part B, Stage 3 - Neural-network challenger (PyTorch)", "",
         "All numbers come from `scripts/partB_neural.py`. The network uses the same training/test files and the same fitted preprocessing as Stage 2 "
         "(`models/cancel_pipeline.joblib`, all steps but the model, as dense arrays); the standardisation statistics were fitted on the whole training set without labels. "
@@ -201,6 +216,7 @@ rep.add("# Part B, Stage 3 - Neural-network challenger (PyTorch)", "",
         (f"Early stopping triggered at epoch {stopped_at}; the best epoch was {best_epoch} (validation PR-AUC {best_ap:.4f}) and its weights were kept. "
          if stopped_at else f"The {MAX_EPOCHS}-epoch cap was reached; the best epoch was {best_epoch} (validation PR-AUC {best_ap:.4f}). ") +
         "The learning-rate column shows the scheduler halving the rate after the validation metric stopped improving.", "",
+        epoch_comment, "",
         "## 4. Checkpoint", "",
         f"`torch.save(model.state_dict(), \"models/cancel_mlp.pt\")` ({size_kb:.1f} kB). It was reloaded into a freshly constructed `CancelMLP`; "
         f"the maximum absolute difference of the validation logits is {diff:.2e}, below 1e-6 (asserted).", "",
@@ -208,6 +224,7 @@ rep.add("# Part B, Stage 3 - Neural-network challenger (PyTorch)", "",
         f"Both models use the Stage 2 threshold rule (lowest cost with FN = INR 120 and FP = INR 15 over thresholds 0.05 to 0.95): XGBoost uses the saved threshold "
         f"{xgb_th:.2f} (training out-of-fold); the network uses {nn_th:.2f}, chosen on the validation part of the training set. Same {len(y_te)} test orders for both.", "",
         md_table(cmp_df), "",
+        cmp_comment, "",
         "## 6. Recommendation", "", reco, "")
 rep.write("reports/partB_neural_challenger.md")
 print(f"Recommendation ({len(reco.split())} words): {reco}")
