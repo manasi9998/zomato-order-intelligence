@@ -72,6 +72,13 @@ prof_df = prof.round(2).copy()
 prof_df.insert(0, "segment", [names[i] for i in prof_df.index])
 prof_df["recommended action"] = [actions.get(names[i], "define an action after profiling") for i in prof_df.index]
 prof_df = prof_df.reset_index(drop=True)
+_sizes = prof_df["customers"].tolist()
+seg_comment = (f"The three segments separate on different behaviours, not on one scale: frequency and promo use (the promo-driven regulars order about "
+               f"{prof_df['monthly_orders'].max():.0f} times a month with a promo share of {prof_df['promo_share'].max():.0%}), basket size and late-night share "
+               f"(the big spenders), and low activity (the occasional users, {prof_df['monthly_orders'].min():.0f} orders a month). The segment sizes "
+               f"({', '.join(str(n) for n in sorted(_sizes))} customers) are close to the 20%, 35% and 45% mixing proportions that `data/generate_data.py` used to create "
+               "the customers, so K-Means recovered the hidden groups well. The business names and actions are my reading of those means, not something the algorithm "
+               "produces, and on real data the groups would overlap far more.")
 
 pca = PCA(random_state=SEED).fit(X)
 evr = pca.explained_variance_ratio_
@@ -85,6 +92,7 @@ print(prof_df.drop(columns="recommended action").to_string(index=False))
 print(f"PCA explained variance ratios {np.round(evr, 4).tolist()} (sum {evr.sum():.6f}); components for 95%: {n95}")
 rep.add(f"## 2. Segment profiles (K = {K}) and PCA", "",
         "Means of the original (unscaled) features per segment:", "", md_table(prof_df), "",
+        seg_comment, "",
         "PCA on the same four standardised features:", "", md_table(pca_df), "",
         f"The ratios sum to {evr.sum():.6f}. {n95} components are needed to keep 95% of the variance (the first two keep {np.cumsum(evr)[1]:.1%}).", "",
         "Two-dimensional PCA coordinates of each cluster centroid (centroids from the standardised space, projected on PC1 and PC2):", "",
@@ -114,11 +122,19 @@ mean_norm, sd_norm = val[~truth].mean(), val[~truth].std()
 z_cut = mean_all + 3 * sd_all
 min_inj = float(val[truth].min())
 best = an_df.loc[an_df["F1"].idxmax()]
+_z, _iqr, _if = an_df.iloc[0], an_df.iloc[1], an_df.iloc[2]
+an_comment = (f"The IQR rule finds every injected basket (recall {_iqr['recall']:.2f}) but flags {int(_iqr['flagged'] - _iqr['true positives'])} extra orders, "
+              "which are genuine large baskets, because the fence sits close to the bulk of a skewed distribution. The isolation forest looks at five features together and "
+              f"is slightly less accurate here ({int(_if['true positives'])} of {int(truth.sum())} found) because it is told how many orders to flag, not where the boundary is. "
+              "All three do well because the injected baskets (25 to 39 items, INR 14,000 to 40,000) are extreme by construction; real abnormal baskets are rarely this easy to separate.")
+sens_comment = ("Contamination acts as a guess of the anomaly rate. At 0.005 the forest flags only half as many orders as there are anomalies, so recall is 0.50; at 0.02 it flags "
+                f"twice as many, so precision is 0.50. The setting that works, 0.01, equals the true rate here ({int(truth.sum())} of {len(orders)} orders, "
+                f"{truth.sum() / len(orders):.1%}), which an operations team would not know in advance, so this method needs that rate to be estimated or reviewed over time.")
 rep.add("## 3. Abnormal baskets: three detectors", "",
         f"Data: the cleaned orders (train + test, {len(orders)} rows), missing numeric values replaced by the median. {int(truth.sum())} of the {len(truth_ids)} injected abnormal baskets "
         "are present in the cleaned orders; scoring is against these ids in `anomaly_truth.csv`. The isolation forest uses "
         f"{', '.join(NUM5)} with `random_state=42`.", "",
-        md_table(an_df), "", "### Sensitivity of the isolation forest to its contamination setting", "", md_table(sens_df), "")
+        md_table(an_df), "", an_comment, "", "### Sensitivity of the isolation forest to its contamination setting", "", md_table(sens_df), "", sens_comment, "")
 sk_txt = (f"Deploy method {best['method']} "
           f"(F1 {best['F1']:.2f}, precision {best['precision']:.2f}, recall {best['recall']:.2f}). "
           f"A z-score rule fails when the data are strongly skewed or when extreme values inflate the mean and standard deviation and hide themselves. "
@@ -171,6 +187,9 @@ rep.add("## 4. Item-based collaborative filtering", "",
         "toward the taste group the user's few ratings point to, which the single global mean cannot do.", "",
         "Top-5 recommendations after refitting on all ratings (restaurants the user has not rated anywhere in `interactions.csv`; ordered by predicted rating rounded to 6 decimals, ties by smaller restaurant_id):", "",
         md_table(pd.DataFrame(lists)), "",
-        "Users with very few ratings get many predictions equal to their own mean, so the tie-break rule decides their list.", "")
+        "Users with very few ratings have few neighbours, so many candidate restaurants get the same predicted rating and the tie-break rule decides the list. "
+        "User 3 shows this: the user rated three restaurants (2, 4 and 2 stars, mean 2.667) and every recommended restaurant has the same single positive-similarity neighbour, "
+        "the one rated 4, so each prediction is 2.667 + 1.333 = 4.000. That is the user's rating of that neighbour, not the user's mean, so these five predictions say "
+        "little beyond 'similar to the one restaurant this user liked'.", "")
 rep.write("reports/partC_customer_intelligence.md")
 print("Wrote reports/partC_customer_intelligence.md")
