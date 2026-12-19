@@ -44,6 +44,8 @@ Loss: `BCEWithLogitsLoss` (sigmoid output + binary cross-entropy in one numerica
 
 Early stopping triggered at epoch 19; the best epoch was 11 (validation PR-AUC 0.2901) and its weights were kept. The learning-rate column shows the scheduler halving the rate after the validation metric stopped improving.
 
+Training loss keeps falling to the last epoch (1.31 to 0.81) while validation PR-AUC peaks at epoch 11 and then drifts down, the usual sign that the network starts to memorise the training orders. The scheduler first halved the rate at epoch 16, after that peak, so here it did not improve the best result; early stopping did the real work.
+
 ## 4. Checkpoint
 
 `torch.save(model.state_dict(), "models/cancel_mlp.pt")` (24.9 kB). It was reloaded into a freshly constructed `CancelMLP`; the maximum absolute difference of the validation logits is 0.00e+00, below 1e-6 (asserted).
@@ -56,6 +58,8 @@ Both models use the Stage 2 threshold rule (lowest cost with FN = INR 120 and FP
 |---|---|---|---|---|---|
 | Stage 2 model (XGBoost) | 0.6300 | 0.3289 | 0.5414 | 0.2478 | 5229.9331 |
 | PyTorch MLP | 0.5500 | 0.2709 | 0.6242 | 0.1805 | 5750.4181 |
+
+The network flags more of the real cancellations (recall 0.62 against 0.54) but at lower precision (0.18 against 0.25), so it triggers more unnecessary confirmation calls. Its PR-AUC (0.271 against 0.329) does not depend on any threshold, so the gap in ranking quality cannot be blamed on where the cut-off was set; the threshold only affects the cost column. The network's best validation PR-AUC (0.290) is also higher than its test figure, which is expected because that validation set was used to pick the epoch. With about 9,500 training orders and 35 tabular features, a tree ensemble is often as good as or better than a small network, and this comparison is consistent with that.
 
 ## 6. Recommendation
 
