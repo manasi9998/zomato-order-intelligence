@@ -234,7 +234,7 @@ By segment:
 {md_table(eta_seg)}
 
 ## Limitations
-Orders with a missing distance are predicted much worse (RMSE {eta_seg.iloc[-1]['RMSE (min)']:.1f} min) because the model has to guess the most important input; errors grow with distance; the data come from a linear generator, so real traffic, road closures and kitchen delays are absent and real performance would be lower.
+Orders with a missing distance are predicted much worse (RMSE {eta_seg.iloc[-1]['RMSE (min)']:.1f} min) because the model has to guess the most important input; errors grow with distance, so the app should show a range for long trips and ask for the address before showing an estimate; the data come from a linear generator, so real traffic, road closures and kitchen delays are absent and real performance would be lower.
 
 ## Ethical considerations
 An optimistic ETA can pressure riders and an overly cautious one can lose customers; show a range for long trips rather than a single number. RMSE by city ranges from {eta_seg[eta_seg['segment'].str.startswith('city')]['RMSE (min)'].min():.2f} to {eta_seg[eta_seg['segment'].str.startswith('city')]['RMSE (min)'].max():.2f} min (see the table); no protected group is in the data, so none could be tested. Do not use the ETA to rank or penalise riders.
@@ -262,7 +262,7 @@ By city (selection rate = share flagged):
 {md_table(cancel_seg)}
 
 ## Limitations
-Modest ranking power (most cancellations are not predictable from order-time data, because in the synthetic generator they are random draws); the cost-optimal threshold depends on the assumed INR 120 and INR 15; probabilities are inflated by `scale_pos_weight`, so they are scores, not calibrated chances; only {min_pos} to {max_pos} positives per city in the test set make segment metrics noisy.
+Modest ranking power (most cancellations are not predictable from order-time data, because in the synthetic generator they are random draws); the cost-optimal threshold depends on the assumed INR 120 and INR 15; probabilities are inflated by `scale_pos_weight`, so they are scores, not calibrated chances; {_c[0] / _c.sum():.0%} of the test cancellations fall in the low-risk band A and are never contacted, and the saving against flagging nobody should be read with sampling variation in mind; only {min_pos} to {max_pos} positives per city in the test set make segment metrics noisy.
 
 ## Ethical considerations
 Payment mode (cash on delivery) and city are among the signals, and both can proxy for income or neighbourhood, so flags must trigger a friendly confirmation, never a refusal or a worse price. See the fairness table above and `reports/partE_serving_and_responsible_ai.md`; a person decides in the high-risk band. Re-run the fairness check on a larger window before any real use.
@@ -270,34 +270,58 @@ Payment mode (cash on delivery) and city are among the signals, and both can pro
 open("docs/model_card_eta.md", "w", encoding="utf-8").write(eta_card)
 open("docs/model_card_cancel_risk.md", "w", encoding="utf-8").write(cancel_card)
 
+rag_cfg = json.load(open("models/rag_config.json", encoding="utf-8"))
 decisions = f"""# Decision records and risk register
 
-*(Written for the synthetic capstone; edit the wording into your own.)*
+Each record gives the context, the decision, the alternative that was considered and the consequence. All figures are from this repository's own runs.
 
 ## DR-1: Exclude the realised preparation time and outcome columns from the features
 - **Context:** `prep_time_min` is the actual kitchen time; `refund_issued` and `delivery_time_min` only exist after the outcome. Using them gives excellent but fake scores (ROC-AUC 0.998 with the two outcome columns against about 0.81 without).
 - **Decision:** the saved pipelines keep only order-time information; the restaurant's average preparation time stands in for the actual one. `prep_time_min` is still monitored for drift.
+- **Alternative considered:** keep `prep_time_min` because it is a strong predictor; rejected because the customer sees the estimate before the kitchen has measured anything.
 - **Consequence:** honest, lower metrics (ETA RMSE {final['test_rmse']:.2f} min); orders with missing distance are the weakest segment.
 
 ## DR-2: Serve XGBoost for cancellation risk, keep the neural network as a challenger
 - **Context:** the PyTorch MLP and the XGBoost model were compared on the same test orders with the same cost rule.
 - **Decision:** serve XGBoost: lower cost per 1,000 orders, higher precision-recall AUC, exact SHAP explanations, no torch dependency in the image.
+- **Alternative considered:** serve the network because it flags more cancellations (higher recall); rejected because its cost was higher and its threshold rests on a small validation set.
 - **Consequence:** the network stays in the repository for re-evaluation if more data or features arrive.
 
 ## DR-3: Set the decision threshold by business cost, not at 0.5
 - **Context:** a missed cancellation costs INR 120, an unnecessary confirmation INR 15, and the positive class is 6.5%.
 - **Decision:** threshold {thr:.2f}, the minimum of the training out-of-fold cost curve; bands for human oversight derived from the same curve.
+- **Alternative considered:** the default 0.5, which flags more orders (higher recall, much lower precision) and costs more on the test set under these costs. Because the model was trained with `scale_pos_weight`, its scores are inflated, so the cost-optimal cut-off is high even though a miss is the more expensive error.
 - **Consequence:** the threshold is only as good as the assumed costs and must be revisited when the costs change.
 
 ## DR-4: Use a local small language model with strong guardrails and a similarity threshold
 - **Context:** no paid or hosted model is allowed; the 0.5-billion-parameter model sometimes answers wrongly and is a poor judge of its own answers.
 - **Decision:** answer only from retrieved policy text, refuse below a similarity threshold, run input and output guards, and treat the judge as a rough signal checked by a human.
-- **Consequence:** some valid questions are refused and some answers remain wrong; a human grading step is part of the evaluation.
+- **Alternative considered:** a larger hosted model, ruled out by the free-resource rule. Return the retrieved policy text directly was also considered; it would likely have been more accurate on short policies (untested) but is not a generated answer.
+- **Consequence:** some valid questions are refused and some answers remain wrong; a human grading step is part of the evaluation. In my own grading the judge was much more lenient than I was, so its scores are an upper bound.
 
 ## DR-5: Log no identifiers and no request bodies
 - **Context:** prediction logs are needed for latency and drift monitoring, not for tracing customers.
 - **Decision:** log timestamp, model version, endpoint, prediction, confidence and latency only.
+- **Alternative considered:** pseudonymised customer ids in the logs; rejected because no monitoring task needs them and a pseudonym can still be linked back to a person.
 - **Consequence:** simple privacy position; per-customer debugging is not possible from the logs.
+
+## DR-6: Use a regularised linear model for the delivery-time estimate
+- **Context:** {len(log) - 1} runs were logged for the ETA model, including random forests and 21 XGBoost configurations; the data generator builds delivery time as a linear formula plus noise.
+- **Decision:** serve {final['model']} (alpha {json.loads(final['params_json']).get('alpha')}), the lowest mean cross-validated RMSE, with RMSE {final['test_rmse']:.2f} min on the test set.
+- **Alternative considered:** XGBoost, which was close but not better in cross-validation and is heavier to explain.
+- **Consequence:** a small, fast, explainable model. On real data with strong interactions the choice should be re-run; the result here partly reflects how the synthetic data were made.
+
+## DR-7: Retrieve with hybrid search plus a cross-encoder, and refuse below a similarity of {rag_cfg['similarity_threshold']:.2f}
+- **Context:** on the 16 golden questions dense retrieval missed some exact policy identifiers and BM25 missed paraphrases; the retrieval table in the Part D report compares the four options.
+- **Decision:** `{rag_cfg['retriever']}` retrieval, and a refusal when the top dense cosine similarity is below {rag_cfg['similarity_threshold']:.2f}, the lowest threshold with the best combined answered-and-refused rate.
+- **Alternative considered:** dense retrieval alone (simplest) and a higher threshold (safer against out-of-scope questions but it refuses more valid ones).
+- **Consequence:** one question about a delivery partner ranks outside the top 3 for every retriever (a vocabulary gap that an alias list or query rewrite would fix); with 16 golden and 8 out-of-scope questions the threshold choice is not precise.
+
+## DR-8: Do not adopt per-city thresholds yet
+- **Context:** the selection ratio between cities is {ratio:.2f}, below the 0.80 line, and per-city thresholds cut the equal-opportunity difference from {eod:.2f} to {eod_new:.2f} at a cost of INR {cost_new:.0f} against INR {cost_old:.0f} per 1,000 orders.
+- **Decision:** keep one cost-optimal threshold and repeat the fairness check on a larger window, because the chi-square tests across cities are not significant (p = {p_tpr:.2f} for the true-positive rate) and each city has only {min_pos} to {max_pos} cancellations.
+- **Alternative considered:** per-city thresholds now; rejected because they would be fitted on very few positives and would treat customers differently on weak evidence.
+- **Consequence:** the open fairness warning stays in the risk register until more data is available.
 
 ## Risk register
 {md_table(pd.DataFrame([
@@ -307,6 +331,8 @@ decisions = f"""# Decision records and risk register
     ["Unfair treatment of a city or payment group", "low-medium", "high", "fairness table on larger windows, human oversight in band C, no service refusal", "responsible-AI reviewer"],
     ["Leaking personal data in answers or logs", "low", "high", "output masking, no identifiers or bodies in logs", "data-protection owner"],
     ["Model file loaded from an untrusted source", "low", "high", "load only files built by the pipeline; verify the SHA-256", "platform engineer"],
+    ["Automatic judge approves wrong answers", "high", "medium", "report the human-versus-judge gap, grade a sample by hand, do not use the judge as a release gate", "ML owner"],
+    ["Contacting flagged customers biases future training labels", "medium", "medium", "keep a small random group of flagged orders uncontacted; retrain on that group as well", "ML owner"],
     ["Threshold no longer cost-optimal after a cost change", "medium", "medium", "re-run the cost sweep when INR 120 / INR 15 change", "operations analyst"],
 ], columns=["risk", "likelihood", "impact", "mitigation", "owner"]))}
 """
