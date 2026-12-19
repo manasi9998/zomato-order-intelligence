@@ -25,7 +25,7 @@ By city (selection rate = share flagged):
 | Pune | 473 | 41 | 0.1395 | 0.4634 | 0.2879 |
 
 ## Limitations
-Modest ranking power (most cancellations are not predictable from order-time data, because in the synthetic generator they are random draws); the cost-optimal threshold depends on the assumed INR 120 and INR 15; probabilities are inflated by `scale_pos_weight`, so they are scores, not calibrated chances; only 25 to 41 positives per city in the test set make segment metrics noisy.
+Modest ranking power (most cancellations are not predictable from order-time data, because in the synthetic generator they are random draws); the cost-optimal threshold depends on the assumed INR 120 and INR 15; probabilities are inflated by `scale_pos_weight`, so they are scores, not calibrated chances; 46% of the test cancellations fall in the low-risk band A and are never contacted, and the saving against flagging nobody should be read with sampling variation in mind; only 25 to 41 positives per city in the test set make segment metrics noisy.
 
 ## Ethical considerations
 Payment mode (cash on delivery) and city are among the signals, and both can proxy for income or neighbourhood, so flags must trigger a friendly confirmation, never a refusal or a worse price. See the fairness table above and `reports/partE_serving_and_responsible_ai.md`; a person decides in the high-risk band. Re-run the fairness check on a larger window before any real use.

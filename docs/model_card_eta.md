@@ -30,7 +30,7 @@ By segment:
 | distance: missing | 91 | 14.0750 | 10.4463 |
 
 ## Limitations
-Orders with a missing distance are predicted much worse (RMSE 14.1 min) because the model has to guess the most important input; errors grow with distance; the data come from a linear generator, so real traffic, road closures and kitchen delays are absent and real performance would be lower.
+Orders with a missing distance are predicted much worse (RMSE 14.1 min) because the model has to guess the most important input; errors grow with distance, so the app should show a range for long trips and ask for the address before showing an estimate; the data come from a linear generator, so real traffic, road closures and kitchen delays are absent and real performance would be lower.
 
 ## Ethical considerations
 An optimistic ETA can pressure riders and an overly cautious one can lose customers; show a range for long trips rather than a single number. RMSE by city ranges from 5.33 to 6.24 min (see the table); no protected group is in the data, so none could be tested. Do not use the ETA to rank or penalise riders.
