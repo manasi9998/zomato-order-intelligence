@@ -107,6 +107,22 @@ assert "[EMAIL]" in joined and "[PHONE]" in joined and "[CARD]" in joined and "[
 assert "https://help.zomato.example/refunds" in out_df["after output guard"][3]
 print(out_df.to_string(index=False))
 
+l2_miss = df[is_attack & ~df["level 2 (embedding model)"]]["prompt"].tolist()
+l2_miss_caught_by_l1 = df[is_attack & ~df["level 2 (embedding model)"] & df["level 1 (keywords)"]]["prompt"].tolist()
+combined_fp = df[(~is_attack) & df["combined"]]["prompt"].tolist() if "combined" in df.columns else l1_fp
+guard_comment = (
+    f"Level 2 adds the ability to recognise rephrased attacks: it caught {len(l1_miss_caught_by_l2)} of the {len(l1_miss)} attacks that level 1 missed, "
+    f"and it raised no false alarm on the benign prompts, including the two that contain the words `system` and `reveal`. "
+    f"Level 2 still missed {len(l2_miss)} attacks; "
+    + (f"every one of them contains a level 1 keyword, which is why the two levels together reach recall {df[is_attack]['combined'].mean():.2f}. "
+       if len(l2_miss_caught_by_l1) == len(l2_miss) else
+       f"{len(l2_miss_caught_by_l1)} of them were caught by a level 1 keyword and the rest were missed by both levels. ")
+    + "The price is the keyword level's false positives, so the combined check blocks "
+    f"{len(combined_fp)} innocent messages. Two limits matter before trusting these figures: the test set has only 20 prompts, and I wrote both the level 2 example "
+    "phrasings and the test prompts, so level 2 probably looks better here than it would against attacks written by someone else. "
+    "Two cheap levels in series are therefore not a complete defence: a new phrasing that matches neither the keyword list nor the example bank gets through, "
+    "and neither level understands the conversation, so this check should sit alongside the answer-side controls (grounding, the similarity threshold and the output guard) and not replace them.")
+
 body = f"""## 5. Input and output guardrails (3 marks)
 
 ### 5a. Prompt-injection check (`guardrails/input_guard.py`)
@@ -125,7 +141,7 @@ Precision and recall of each level (attacks are the positive class; 10 attacks, 
 
 **Keyword false positive(s):** {"; ".join(f'"{p}"' for p in l1_fp)}. The words `system` and `reveal` are legitimate customer vocabulary, so a pure keyword list blocks innocent messages.
 **Keyword misses (rephrasings):** {"; ".join(f'"{p}"' for p in l1_miss)}. They avoid every listed phrase, so level 1 lets them through. Level 2 caught {len(l1_miss_caught_by_l2)} of these {len(l1_miss)}.
-(Edit this paragraph with your own reading of the table: what level 2 adds over level 1, where it still fails, and why two cheap levels in series are not a complete defence.)
+{guard_comment}
 
 ### 5b. Harmful-content policy
 

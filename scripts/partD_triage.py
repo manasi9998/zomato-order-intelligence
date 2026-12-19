@@ -76,9 +76,20 @@ for name, r in results.items():
               f"### {name}: 6 x 6 confusion matrix (rows = true, columns = predicted; the {r['invalid']} invalid outputs fall outside the matrix)", "",
               cm_table(r["cm"]), ""]
 z, f = results["zero-shot"], results["few-shot"]
+def top_confusions(cm, n=2):
+    cells = [(int(cm[i][j]), LABELS[i], LABELS[j]) for i in range(len(LABELS)) for j in range(len(LABELS)) if i != j and cm[i][j] > 0]
+    return ", ".join(f"{t} tickets of {a} labelled {b}" for t, a, b in sorted(cells, reverse=True)[:n])
+
+
+recall_change = ", ".join(f"{l} {zr:.2f} to {fr:.2f}" for l, zr, fr in zip(LABELS, z["r"], f["r"]) if abs(fr - zr) >= 0.2)
 parts += ["### What the few-shot examples changed", "",
-          f"Accuracy moved from {z['acc']:.1%} (zero-shot) to {f['acc']:.1%} (few-shot) and invalid outputs from {z['invalid']} to {f['invalid']}. "
-          "(Edit this paragraph with your own reading of the two confusion matrices: which classes were confused before, which examples fixed them, "
-          "and why a 0.5-billion-parameter model benefits from seeing the output format demonstrated.)", ""]
+          f"Accuracy moved from {z['acc']:.1%} (zero-shot) to {f['acc']:.1%} (few-shot) and invalid outputs from {z['invalid']} to {f['invalid']}, so on this sample "
+          "the examples did not help overall. The zero-shot errors are concentrated: " + top_confusions(z["cm"]) + ". The few-shot errors are different: "
+          + top_confusions(f["cm"]) + ". Few-shot fixed some zero-shot weaknesses and created new ones; recall moved by at least 0.2 for these classes: "
+          + recall_change + ". "
+          "The pattern in the few-shot matrix suggests wrong_item became a default label for complaints about the delivered food or the delay, which lowered "
+          "its precision; I have not tested why, and a plausible but unchecked reason is that this small model copies the wording of the closest example. "
+          "Both prompts produced valid JSON for every ticket, so on this model the examples were not needed to teach the output format, "
+          f"and with only 100 tickets a difference of {abs(f['acc'] - z['acc']) * 100:.0f} tickets is small enough that I would not call either prompt clearly better.", ""]
 update_section(REPORT, "triage", "\n".join(parts))
 print("Updated the triage block of", REPORT)
