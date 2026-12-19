@@ -27,6 +27,8 @@ Means of the original (unscaled) features per segment:
 | Occasional light users | 842 | 3.0600 | 280.6200 | 0.1000 | 0.0500 | re-activation campaign: low-minimum free-delivery offer or a first-order-this-week nudge to raise order frequency |
 | Promo-driven regulars | 620 | 9.0100 | 421.3100 | 0.4500 | 0.1000 | protect margin: replace blanket promo codes with a loyalty or subscription tier and time-limited offers on off-peak slots |
 
+The three segments separate on different behaviours, not on one scale: frequency and promo use (the promo-driven regulars order about 9 times a month with a promo share of 45%), basket size and late-night share (the big spenders), and low activity (the occasional users, 3 orders a month). The segment sizes (338, 620, 842 customers) are close to the 20%, 35% and 45% mixing proportions that `data/generate_data.py` used to create the customers, so K-Means recovered the hidden groups well. The business names and actions are my reading of those means, not something the algorithm produces, and on real data the groups would overlap far more.
+
 PCA on the same four standardised features:
 
 | component | explained variance ratio | cumulative |
@@ -58,6 +60,8 @@ Data: the cleaned orders (train + test, 11960 rows), missing numeric values repl
 | (b) IQR rule (1.5 x IQR) | 156 | 120 | 0.7692 | 1.0000 | 0.8696 |
 | (c) isolation forest (contamination 0.01) | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
 
+The IQR rule finds every injected basket (recall 1.00) but flags 36 extra orders, which are genuine large baskets, because the fence sits close to the bulk of a skewed distribution. The isolation forest looks at five features together and is slightly less accurate here (117 of 120 found) because it is told how many orders to flag, not where the boundary is. All three do well because the injected baskets (25 to 39 items, INR 14,000 to 40,000) are extreme by construction; real abnormal baskets are rarely this easy to separate.
+
 ### Sensitivity of the isolation forest to its contamination setting
 
 | contamination | flagged | true positives | precision | recall | F1 |
@@ -65,6 +69,8 @@ Data: the cleaned orders (train + test, 11960 rows), missing numeric values repl
 | 0.0050 | 60.0000 | 60.0000 | 1.0000 | 0.5000 | 0.6667 |
 | 0.0100 | 120.0000 | 117.0000 | 0.9750 | 0.9750 | 0.9750 |
 | 0.0200 | 240.0000 | 120.0000 | 0.5000 | 1.0000 | 0.6667 |
+
+Contamination acts as a guess of the anomaly rate. At 0.005 the forest flags only half as many orders as there are anomalies, so recall is 0.50; at 0.02 it flags twice as many, so precision is 0.50. The setting that works, 0.01, equals the true rate here (120 of 11960 orders, 1.0%), which an operations team would not know in advance, so this method needs that rate to be estimated or reviewed over time.
 
 ### Which method to deploy
 
@@ -97,5 +103,5 @@ Top-5 recommendations after refitting on all ratings (restaurants the user has n
 | 2 | 6 | 3.0000 | 42 (4.782), 68 (4.724), 10 (4.699), 8 (4.680), 59 (4.645) |
 | 3 | 3 | 2.6670 | 1 (4.000), 11 (4.000), 12 (4.000), 13 (4.000), 14 (4.000) |
 
-Users with very few ratings get many predictions equal to their own mean, so the tie-break rule decides their list.
+Users with very few ratings have few neighbours, so many candidate restaurants get the same predicted rating and the tie-break rule decides the list. User 3 shows this: the user rated three restaurants (2, 4 and 2 stars, mean 2.667) and every recommended restaurant has the same single positive-similarity neighbour, the one rated 4, so each prediction is 2.667 + 1.333 = 4.000. That is the user's rating of that neighbour, not the user's mean, so these five predictions say little beyond 'similar to the one restaurant this user liked'.
 
