@@ -11,6 +11,7 @@ import random
 import joblib
 import numpy as np
 import pandas as pd
+from scipy.stats import chi2_contingency
 from sklearn.metrics import average_precision_score, mean_absolute_error, mean_squared_error, r2_score
 
 from src.features import BAND_LABELS, distance_band
@@ -74,6 +75,29 @@ mit = pd.DataFrame(mit_rows)
 eod_new = float(mit["true-positive rate"].max() - mit["true-positive rate"].min())
 cost_old, cost_new = cost_per_1000(y, flag), cost_per_1000(y, new_flag)
 
+# is the gap between cities larger than chance? chi-square tests of homogeneity across the five cities
+_pos = fair["actual cancellations"].to_numpy()
+_neg = fair["orders"].to_numpy() - _pos
+_tp = np.rint(fair["true-positive rate"].to_numpy() * _pos).astype(int)
+_fp = np.rint(fair["false-positive rate"].to_numpy() * _neg).astype(int)
+_flagged = np.rint(fair["selection rate"].to_numpy() * fair["orders"].to_numpy()).astype(int)
+p_tpr = chi2_contingency(np.column_stack([_tp, _pos - _tp]))[1]
+p_fpr = chi2_contingency(np.column_stack([_fp, _neg - _fp]))[1]
+p_sel = chi2_contingency(np.column_stack([_flagged, fair["orders"].to_numpy() - _flagged]))[1]
+base = _pos / fair["orders"].to_numpy()
+base_hi, base_lo = fair.loc[int(np.argmax(base)), "city"], fair.loc[int(np.argmin(base)), "city"]
+sel_hi_city = fair.loc[int(np.argmax(fair["selection rate"].to_numpy())), "city"]
+fair_stats = (f"**Is the gap larger than chance?** A chi-square test of homogeneity across the five cities gives p = {p_tpr:.2f} for the true-positive rate, "
+              f"p = {p_fpr:.2f} for the false-positive rate and p = {p_sel:.2f} for the selection rate (0.05 would be the usual cut-off). "
+              + ("None of the three is significant, so the differences between cities are consistent with sampling noise, even though the selection ratio is below 0.80. "
+                 if max(p_tpr, p_fpr, p_sel) >= 0.05 else
+                 "At least one of the three is significant, so that difference is unlikely to be chance alone. ")
+              + f"The cities also differ in how often orders are really cancelled, from {base.min():.1%} ({base_lo}) to {base.max():.1%} ({base_hi}), but that does not explain the "
+              f"selection gap: {sel_hi_city} has the highest selection rate ({fair['selection rate'].max():.1%}) with a cancellation rate of "
+              f"{base[int(np.argmax(fair['selection rate'].to_numpy()))]:.1%}, while {base_hi}, the city with the most real cancellations, is flagged at "
+              f"{fair.loc[int(np.argmax(base)), 'selection rate']:.1%}. A more likely cause is the mix of distance, rider load and payment mode in each city, or chance, "
+              "which is the follow-up named below. The cost of a flag falls on customers who would have completed their orders, so the false-positive rate is the "
+              "measure of who bears the unnecessary calls.")
 lo_city, hi_city = fair.loc[fair["selection rate"].idxmin(), "city"], fair.loc[fair["selection rate"].idxmax(), "city"]
 min_pos, max_pos = int(fair["actual cancellations"].min()), int(fair["actual cancellations"].max())
 fairness_txt = f"""### (i) Fairness across cities (test set, threshold {thr:.2f})
@@ -85,6 +109,8 @@ City is the only location-type attribute in the order data and is used here as t
 {md_table(measures)}
 
 **Reading.** Selection rates run from {fair['selection rate'].min():.1%} ({lo_city}) to {fair['selection rate'].max():.1%} ({hi_city}); the selection ratio {ratio:.2f} is {'below' if ratio < 0.8 else 'above'} the 0.80 line. The true-positive rates differ by {eod:.2f} between cities. Each city has only {min_pos} to {max_pos} actual cancellations in the test set, so a single missed or caught order moves a city's true-positive rate by 3 to 4 percentage points: much of the gap can be noise rather than bias, and I would not call the model unfair or fair on this evidence alone. {'The selection ratio is flagged, so the result is a warning that needs follow-up, not a verdict: the check should be repeated on a larger window and the cause (for example differences in distance, rider load or payment mix between cities) investigated.' if ratio < 0.8 else 'No measure is flagged, but with so few positives per city the check should still be repeated on a larger window.'}
+
+{fair_stats}
 
 **Mitigation and its trade-off.** Per-city thresholds chosen so that each city's true-positive rate is close to the overall one ({overall_tpr:.2f}) bring the equal-opportunity difference from {eod:.2f} to {eod_new:.2f}:
 
@@ -151,12 +177,24 @@ for name, lo, hi, action in bands:
                       "cost of NOT acting INR/1,000 (120 per cancellation)": canc / len(test) * 1000 * FN_COST,
                       "break-even cost per contact INR": FN_COST * canc / max(1, n)})
 oversight = pd.DataFrame(band_rows)
+_c = oversight["cancellations per 1,000 orders"].to_numpy()
+_net = oversight["cost of NOT acting INR/1,000 (120 per cancellation)"].to_numpy() - oversight["cost of acting INR/1,000 (15 per order)"].to_numpy()
+over_txt = (f"Reading the bands together: band A holds {_c[0] / _c.sum():.0%} of all cancellations ({_c[0]:.0f} of {_c.sum():.0f} per 1,000 orders), so this policy never touches "
+            f"almost half of the problem orders; that is the cost of keeping the number of contacts low and matches the recall at the chosen threshold. "
+            f"In band B, acting is worth about INR {_net[1]:.0f} per 1,000 orders ({oversight['cost of NOT acting INR/1,000 (120 per cancellation)'].iloc[1]:.0f} avoided against "
+            f"{oversight['cost of acting INR/1,000 (15 per order)'].iloc[1]:.0f} spent), and the automated message keeps that cheap. Band C is small ({oversight['orders per 1,000'].iloc[2]:.0f} "
+            "orders per 1,000), so a human team could realistically handle it, which is the reason for putting people there rather than in band B. "
+            "Two cautions: these volumes come from one test set with 157 cancellations, so I would review the band edges monthly, and once the team starts contacting customers "
+            "the cancellations it prevents disappear from the data, which biases the labels used for the next retraining; I would keep a small random group of flagged orders "
+            "uncontacted to measure the real effect.")
 print(oversight.round(2).to_string(index=False))
 oversight_txt = f"""### (iv) Human oversight policy
 
 Thresholds come from the Part B Stage 2 cost sweep (`experiments/cancel_cost_sweep.csv`, training out-of-fold): the lower threshold {t_low:.2f} is the lowest-cost point (acting on orders above it is worth the INR 15 contact); the upper threshold {t_high:.2f} is the smallest threshold above it at which at least half of the flagged training orders were real cancellations (out-of-fold precision >= 0.5), the point where a more expensive human call is justified. Volumes are measured on the test set per 1,000 orders.
 
 {md_table(oversight, floatfmt="{:.2f}")}
+
+{over_txt}
 
 Cost reading: the INR 15 figure is the given cost of one proactive confirmation. The cost of a human call was not given, so the last column shows the break-even: a human call in band C is worth it as long as it costs less than that many rupees per contact, assuming the contact fully prevents the loss (an upper bound). Band A is left alone: acting there costs more than the cancellations it would catch. A person, not the model, decides in band C, and customers are never refused service or given a worse price because of a flag.
 """
