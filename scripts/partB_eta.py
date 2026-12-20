@@ -366,13 +366,13 @@ rep.add("## 7. Residual and segment analysis (test set, final model)", "",
          if widening else
          "In these bands the spread of errors does not widen steadily with distance (residual SD "
          + ", ".join(f"{b} {band_std[b]:.2f}" for b in BAND_LABELS) + " min); the app can use a similar margin for all distances."), "",
-        f"In plain terms: a typical estimate is off by about {t_mae:.1f} minutes (MAE), and large misses are around {t_rmse:.1f} minutes (RMSE), "
-        f"a {1 - t_rmse / baseline_rmse:.0%} improvement on the {baseline_rmse:.1f}-minute baseline.", "",
-        f"Limitations: the least reliable segment is orders with a missing distance, where the RMSE is {rmse(y_te[mm], p_te[mm]):.1f} minutes "
-        f"({int(mm.sum())} test orders), because the model falls back on the typical distance and loses its strongest feature. "
-        f"Among the segments with a known distance, `{worst['segment']}` is weakest (RMSE {worst['RMSE (min)']:.2f} min). "
-        "The app should therefore ask for the address before showing an estimate. The model also cannot see unusual events (road closures, "
-        "restaurant delays beyond the average preparation time), and it is trained on synthetic data from one 4-month window.", "")
+        f"A typical estimate is off by about {t_mae:.1f} minutes (MAE), and larger misses are around {t_rmse:.1f} minutes (RMSE), "
+        f"which is {1 - t_rmse / baseline_rmse:.0%} better than always predicting the average delivery time. "
+        f"The least reliable group is orders with no distance recorded: their RMSE is {rmse(y_te[mm], p_te[mm]):.1f} minutes ({int(mm.sum())} test orders), "
+        "because without distance the model loses its strongest input. "
+        f"Among orders with a distance, {worst['segment'].replace('city: ', '')} is weakest ({worst['RMSE (min)']:.1f} minutes). "
+        "The app should therefore ask for the address before showing an estimate. "
+        "The model also cannot see road closures or unusual restaurant delays, and it is trained on synthetic data from one four-month window.", "")
 
 # ------------------------------------------------------------------ task 8: artefact
 os.makedirs("models", exist_ok=True)

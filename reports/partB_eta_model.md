@@ -189,9 +189,7 @@ Residual = actual - predicted. Mean = 0.012 min, standard deviation = 5.573 min.
 
 The spread of errors widens with distance (residual SD 4.35 < 4.94 < 5.93 min for short, medium, long). A single point estimate therefore overstates certainty for long trips; the app should show a range that widens with distance.
 
-In plain terms: a typical estimate is off by about 4.2 minutes (MAE), and large misses are around 5.6 minutes (RMSE), a 62% improvement on the 14.7-minute baseline.
-
-Limitations: the least reliable segment is orders with a missing distance, where the RMSE is 14.1 minutes (91 test orders), because the model falls back on the typical distance and loses its strongest feature. Among the segments with a known distance, `city: Pune` is weakest (RMSE 6.24 min). The app should therefore ask for the address before showing an estimate. The model also cannot see unusual events (road closures, restaurant delays beyond the average preparation time), and it is trained on synthetic data from one 4-month window.
+A typical estimate is off by about 4.2 minutes (MAE), and larger misses are around 5.6 minutes (RMSE), which is 62% better than always predicting the average delivery time. The least reliable group is orders with no distance recorded: their RMSE is 14.1 minutes (91 test orders), because without distance the model loses its strongest input. Among orders with a distance, Pune is weakest (6.2 minutes). The app should therefore ask for the address before showing an estimate. The model also cannot see road closures or unusual restaurant delays, and it is trained on synthetic data from one four-month window.
 
 ## 8. Artefact
 
