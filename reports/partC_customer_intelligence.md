@@ -74,7 +74,7 @@ Contamination acts as a guess of the anomaly rate. At 0.005 the forest flags onl
 
 ### Which method to deploy
 
-Deploy method (a) z-score, |z| > 3 (F1 1.00, precision 1.00, recall 1.00). A z-score rule fails when the data are strongly skewed or when extreme values inflate the mean and standard deviation and hide themselves. Here order value is strongly skewed (skewness 10.5) and the injected baskets do inflate the standard deviation (2721 against 432 without them), but the cut-off (9183) still stays below the smallest injected basket (14264), so the masking is present but not fatal. The IQR rule floods the list with genuine large orders because of the skew.
+Deploy the z-score rule (|z| > 3): it flags exactly the 120 injected baskets (precision, recall and F1 all 1.00), while the IQR rule adds 36 false alarms and the isolation forest misses 3. A z-score rule fails when the data are strongly skewed or when many extreme values inflate the mean and standard deviation and hide themselves. Both conditions are present here: order-value skewness is 10.5 and the injected baskets raise the standard deviation from 432 to 2,721. The rule still works because its cut-off (INR 9,183) stays below the smallest injected basket (INR 14,264). With milder anomalies it would probably fail, so I would keep monitoring it.
 
 ## 4. Item-based collaborative filtering
 

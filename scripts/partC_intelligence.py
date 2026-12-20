@@ -136,12 +136,13 @@ rep.add("## 3. Abnormal baskets: three detectors", "",
         "are present in the cleaned orders; scoring is against these ids in `anomaly_truth.csv`. The isolation forest uses "
         f"{', '.join(NUM5)} with `random_state=42`.", "",
         md_table(an_df), "", an_comment, "", "### Sensitivity of the isolation forest to its contamination setting", "", md_table(sens_df), "", sens_comment, "")
-sk_txt = (f"Deploy method {best['method']} "
-          f"(F1 {best['F1']:.2f}, precision {best['precision']:.2f}, recall {best['recall']:.2f}). "
-          f"A z-score rule fails when the data are strongly skewed or when extreme values inflate the mean and standard deviation and hide themselves. "
-          f"Here order value is strongly skewed (skewness {skew:.1f}) and the injected baskets do inflate the standard deviation "
-          f"({sd_all:.0f} against {sd_norm:.0f} without them), but the cut-off ({z_cut:.0f}) still stays below the smallest injected basket ({min_inj:.0f}), "
-          "so the masking is present but not fatal. The IQR rule floods the list with genuine large orders because of the skew.")
+assert best["method"].startswith("(a)"), "the deployment paragraph recommends the z-score rule; update it if the table changes"
+sk_txt = (f"Deploy the z-score rule (|z| > 3): it flags exactly the {int(_z['flagged'])} injected baskets (precision, recall and F1 all {_z['F1']:.2f}), "
+          f"while the IQR rule adds {int(_iqr['flagged'] - _iqr['true positives'])} false alarms and the isolation forest misses {int(truth.sum() - _if['true positives'])}. "
+          "A z-score rule fails when the data are strongly skewed or when many extreme values inflate the mean and standard deviation and hide themselves. "
+          f"Both conditions are present here: order-value skewness is {skew:.1f} and the injected baskets raise the standard deviation from {sd_norm:.0f} to {sd_all:,.0f}. "
+          f"The rule still works because its cut-off (INR {z_cut:,.0f}) stays below the smallest injected basket (INR {min_inj:,.0f}). "
+          "With milder anomalies it would probably fail, so I would keep monitoring it.")
 assert len(sk_txt.split()) <= 120, len(sk_txt.split())
 rep.add("### Which method to deploy", "", sk_txt, "")
 print(f"Deployment paragraph words: {len(sk_txt.split())}")
