@@ -125,7 +125,8 @@ best = an_df.loc[an_df["F1"].idxmax()]
 _z, _iqr, _if = an_df.iloc[0], an_df.iloc[1], an_df.iloc[2]
 an_comment = (f"The IQR rule finds every injected basket (recall {_iqr['recall']:.2f}) but flags {int(_iqr['flagged'] - _iqr['true positives'])} extra orders, "
               "which are genuine large baskets, because the fence sits close to the bulk of a skewed distribution. The isolation forest looks at five features together and "
-              f"is slightly less accurate here ({int(_if['true positives'])} of {int(truth.sum())} found) because it is told how many orders to flag, not where the boundary is. "
+              f"is slightly less accurate here: at contamination 0.01 it flags the {int(_if['flagged'])} most isolated orders, {int(_if['true positives'])} of them injected, so it misses "
+              f"{int(truth.sum() - _if['true positives'])} injected baskets and flags {int(_if['flagged'] - _if['true positives'])} normal ones. "
               "All three do well because the injected baskets (25 to 39 items, INR 14,000 to 40,000) are extreme by construction; real abnormal baskets are rarely this easy to separate.")
 sens_comment = ("Contamination acts as a guess of the anomaly rate. At 0.005 the forest flags only half as many orders as there are anomalies, so recall is 0.50; at 0.02 it flags "
                 f"twice as many, so precision is 0.50. The setting that works, 0.01, equals the true rate here ({int(truth.sum())} of {len(orders)} orders, "

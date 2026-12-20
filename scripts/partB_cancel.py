@@ -295,8 +295,8 @@ rep.add("## 6. Threshold tuning by business cost", "",
         f"At the chosen threshold the test cost is {th_df.iloc[0]['cost INR / 1,000 orders']:.0f} against {th_df.iloc[1]['cost INR / 1,000 orders']:.0f} at 0.5 "
         f"and {cost_none_te:.0f} for doing nothing, a saving of {1 - th_df.iloc[0]['cost INR / 1,000 orders'] / cost_none_te:.0%} on the do-nothing policy. "
         f"A missed cancellation costs {FN_COST / FP_COST:.0f} times a wasted call, so for well-calibrated probabilities the best cut-off would be low "
-        f"(about {FP_COST / (FN_COST + FP_COST):.2f}). The chosen model was trained with `scale_pos_weight` = {spw:.1f}, which inflates its probabilities by roughly "
-        f"that factor, so the cost-optimal cut-off lands near {best_th:.2f} on its own scale (a calibrated {FP_COST / (FN_COST + FP_COST):.2f} corresponds to about "
+        f"(about {FP_COST / (FN_COST + FP_COST):.2f}). The chosen model was trained with `scale_pos_weight` = {spw:.1f}, which multiplies the odds of a cancellation by roughly "
+        f"that factor (so its scores are inflated), so the cost-optimal cut-off lands near {best_th:.2f} on its own scale (a calibrated {FP_COST / (FN_COST + FP_COST):.2f} corresponds to about "
         f"{spw * FP_COST / (FN_COST + FP_COST) / (1 + (spw - 1) * FP_COST / (FN_COST + FP_COST)):.2f} after that weighting). "
         "The saving is real but modest: even the best model catches about half of the cancellations, and the test cost is lower than the training "
         "estimate, which I read as sampling variation (only 157 test positives) and not as proof the model improved.", "")

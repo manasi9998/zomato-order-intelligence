@@ -60,7 +60,7 @@ Data: the cleaned orders (train + test, 11960 rows), missing numeric values repl
 | (b) IQR rule (1.5 x IQR) | 156 | 120 | 0.7692 | 1.0000 | 0.8696 |
 | (c) isolation forest (contamination 0.01) | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
 
-The IQR rule finds every injected basket (recall 1.00) but flags 36 extra orders, which are genuine large baskets, because the fence sits close to the bulk of a skewed distribution. The isolation forest looks at five features together and is slightly less accurate here (117 of 120 found) because it is told how many orders to flag, not where the boundary is. All three do well because the injected baskets (25 to 39 items, INR 14,000 to 40,000) are extreme by construction; real abnormal baskets are rarely this easy to separate.
+The IQR rule finds every injected basket (recall 1.00) but flags 36 extra orders, which are genuine large baskets, because the fence sits close to the bulk of a skewed distribution. The isolation forest looks at five features together and is slightly less accurate here: at contamination 0.01 it flags the 120 most isolated orders, 117 of them injected, so it misses 3 injected baskets and flags 3 normal ones. All three do well because the injected baskets (25 to 39 items, INR 14,000 to 40,000) are extreme by construction; real abnormal baskets are rarely this easy to separate.
 
 ### Sensitivity of the isolation forest to its contamination setting
 
