@@ -169,10 +169,12 @@ if better_cost and cost_gap > 0.03 * x["cost INR / 1,000 orders"]:
             "Its threshold was set on only a few hundred validation positives, so the gain is uncertain. The tree model keeps the clear SHAP explanations "
             "operations teams use. Because the margin is modest, I would keep XGBoost as the production model and shadow-test the network before switching.")
 else:
-    reco = (f"Serve the Stage 2 XGBoost model. On the same test orders it costs INR {x['cost INR / 1,000 orders']:.0f} per 1,000 orders against "
-            f"{m['cost INR / 1,000 orders']:.0f} for the network, with PR-AUC {x['PR-AUC']:.3f} vs {m['PR-AUC']:.3f}, so the network does not earn its place. "
-            "XGBoost is also easier to explain (exact SHAP attributions and readable rules for operations), needs no torch runtime, and is cheaper to serve and retrain. "
-            "The network's threshold was set on a small validation part, adding noise. Revisit it only if far more data or richer features become available.")
+    reco = (f"XGBoost is to be used. Its PR-AUC is {x['PR-AUC']:.3f} compared with {m['PR-AUC']:.3f} for the neural network. "
+            "Though the neural network catches more cancellations, it raises more false alarms. "
+            "SHAP gives a per-order explanation for XGBoost, but no equivalent built-in exists for the neural network. "
+            "From an operating-cost perspective, the network adds a second model to retrain, monitor and keep compatible with the preprocessing, "
+            "and it gives no accuracy gain in return; its threshold was also set on a small validation set. "
+            "(Torch is already in the serving image for the support assistant, so image size is not the difference.)")
 assert len(reco.split()) <= 150, len(reco.split())
 
 _lr0 = float(hist["learning rate"].iloc[0])
