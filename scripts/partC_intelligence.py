@@ -60,22 +60,22 @@ if K == 3:
     late = prof["late_night_share"].idxmax()
     promo = prof.drop(index=late)["promo_share"].idxmax()
     other = [i for i in prof.index if i not in (late, promo)][0]
-    names = {late: "Late-night big spenders", promo: "Promo-driven regulars", other: "Occasional light users"}
+    names = {late: "Night-owl high spenders", promo: "High-frequency promo users", other: "Light users"}
 else:
     names = {i: f"Segment {i}" for i in prof.index}
 actions = {
-    "Late-night big spenders": "keep late-night kitchens and riders staffed in their cities; offer a premium late-night bundle and priority delivery instead of discounts",
-    "Promo-driven regulars": "protect margin: replace blanket promo codes with a loyalty or subscription tier and time-limited offers on off-peak slots",
-    "Occasional light users": "re-activation campaign: low-minimum free-delivery offer or a first-order-this-week nudge to raise order frequency",
+    "Night-owl high spenders": "keep enough riders and open kitchens after 11 pm in the cities where these customers live (operations) and offer priority delivery as a paid perk; risk: late-night rider cost is high, so check the margin per order first",
+    "High-frequency promo users": "offer promos only in off-peak hours, when riders are idle (operations); risk: these customers may reduce their orders instead of moving them to the off-peak slot",
+    "Light users": "test a one-time 'order this week' offer, such as free delivery above a low minimum, with the segment split into two groups and orders per month compared after 4 weeks (marketing analytics); risk: at about 3 orders a month per customer the difference is noisy, so use the whole segment",
 }
 prof_df = prof.round(2).copy()
 prof_df.insert(0, "segment", [names[i] for i in prof_df.index])
 prof_df["recommended action"] = [actions.get(names[i], "define an action after profiling") for i in prof_df.index]
 prof_df = prof_df.reset_index(drop=True)
 _sizes = prof_df["customers"].tolist()
-seg_comment = (f"The three segments separate on different behaviours, not on one scale: frequency and promo use (the promo-driven regulars order about "
+seg_comment = (f"The three segments separate on different behaviours, not on one scale: frequency and promo use (the high-frequency promo users order about "
                f"{prof_df['monthly_orders'].max():.0f} times a month with a promo share of {prof_df['promo_share'].max():.0%}), basket size and late-night share "
-               f"(the big spenders), and low activity (the occasional users, {prof_df['monthly_orders'].min():.0f} orders a month). The segment sizes "
+               f"(the night-owl high spenders), and low activity (the light users, {prof_df['monthly_orders'].min():.0f} orders a month). The segment sizes "
                f"({', '.join(str(n) for n in sorted(_sizes))} customers) are close to the 20%, 35% and 45% mixing proportions that `data/generate_data.py` used to create "
                "the customers, so K-Means recovered the hidden groups well. The business names and actions are my reading of those means, not something the algorithm "
                "produces, and on real data the groups would overlap far more.")

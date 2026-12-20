@@ -23,11 +23,11 @@ Means of the original (unscaled) features per segment:
 
 | segment | customers | monthly_orders | avg_order_value_inr | promo_share | late_night_share | recommended action |
 |---|---|---|---|---|---|---|
-| Late-night big spenders | 338 | 5.0800 | 647.2700 | 0.1500 | 0.4000 | keep late-night kitchens and riders staffed in their cities; offer a premium late-night bundle and priority delivery instead of discounts |
-| Occasional light users | 842 | 3.0600 | 280.6200 | 0.1000 | 0.0500 | re-activation campaign: low-minimum free-delivery offer or a first-order-this-week nudge to raise order frequency |
-| Promo-driven regulars | 620 | 9.0100 | 421.3100 | 0.4500 | 0.1000 | protect margin: replace blanket promo codes with a loyalty or subscription tier and time-limited offers on off-peak slots |
+| Night-owl high spenders | 338 | 5.0800 | 647.2700 | 0.1500 | 0.4000 | keep enough riders and open kitchens after 11 pm in the cities where these customers live (operations) and offer priority delivery as a paid perk; risk: late-night rider cost is high, so check the margin per order first |
+| Light users | 842 | 3.0600 | 280.6200 | 0.1000 | 0.0500 | test a one-time 'order this week' offer, such as free delivery above a low minimum, with the segment split into two groups and orders per month compared after 4 weeks (marketing analytics); risk: at about 3 orders a month per customer the difference is noisy, so use the whole segment |
+| High-frequency promo users | 620 | 9.0100 | 421.3100 | 0.4500 | 0.1000 | offer promos only in off-peak hours, when riders are idle (operations); risk: these customers may reduce their orders instead of moving them to the off-peak slot |
 
-The three segments separate on different behaviours, not on one scale: frequency and promo use (the promo-driven regulars order about 9 times a month with a promo share of 45%), basket size and late-night share (the big spenders), and low activity (the occasional users, 3 orders a month). The segment sizes (338, 620, 842 customers) are close to the 20%, 35% and 45% mixing proportions that `data/generate_data.py` used to create the customers, so K-Means recovered the hidden groups well. The business names and actions are my reading of those means, not something the algorithm produces, and on real data the groups would overlap far more.
+The three segments separate on different behaviours, not on one scale: frequency and promo use (the high-frequency promo users order about 9 times a month with a promo share of 45%), basket size and late-night share (the night-owl high spenders), and low activity (the light users, 3 orders a month). The segment sizes (338, 620, 842 customers) are close to the 20%, 35% and 45% mixing proportions that `data/generate_data.py` used to create the customers, so K-Means recovered the hidden groups well. The business names and actions are my reading of those means, not something the algorithm produces, and on real data the groups would overlap far more.
 
 PCA on the same four standardised features:
 
@@ -44,9 +44,9 @@ Two-dimensional PCA coordinates of each cluster centroid (centroids from the sta
 
 | segment | PC1 | PC2 |
 |---|---|---|
-| Late-night big spenders | 1.4340 | 2.2305 |
-| Occasional light users | -1.5106 | 0.0398 |
-| Promo-driven regulars | 1.2697 | -1.2700 |
+| Night-owl high spenders | 1.4340 | 2.2305 |
+| Light users | -1.5106 | 0.0398 |
+| High-frequency promo users | 1.2697 | -1.2700 |
 
 Limitation of PCA here: it is linear and unsupervised, so it keeps directions of largest variance, which need not be the directions that separate the segments, and each component mixes all four behaviours, which makes it hard to explain to the business. With only four features, a 2-D picture also throws away 6% of the variance, so two segments that look close in 2-D may still differ in the dropped components.
 
